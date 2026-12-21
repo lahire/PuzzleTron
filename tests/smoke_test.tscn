@@ -1,7 +1,0 @@
-extends Node
-
-func _ready() -> void:
-	print("=== Puzzletron Smoke Test ===")
-	# Future modules will assert BigNumber, JigsawGenerator, and Main scene boot here.
-	print("=== ALL TESTS PASSED ===")
-	get_tree().quit(0)

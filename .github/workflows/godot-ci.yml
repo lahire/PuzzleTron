@@ -33,4 +33,4 @@ jobs:
         run: godot --headless --import --path .
 
       - name: Run headless smoke test
-        run: godot --headless --quit-after 30 --path . res://tests/smoke_test.tscn
+        run: godot --headless --quit-after 30 --path . --script res://tests/smoke_test.gd
