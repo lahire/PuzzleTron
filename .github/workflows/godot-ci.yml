@@ -1,0 +1,36 @@
+name: Godot CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache .godot/imported
+        uses: actions/cache@v4
+        with:
+          path: .godot/imported
+          key: godot-4.7.2-import-${{ runner.os }}-${{ hashFiles('project.godot', 'assets/**', 'shaders/**') }}
+          restore-keys: |
+            godot-4.7.2-import-${{ runner.os }}-
+
+      - name: Download Godot 4.7.2-stable (Linux x86_64)
+        run: |
+          curl -sSL -o godot.zip https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip
+          unzip -q godot.zip
+          mv Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          chmod +x /usr/local/bin/godot
+          rm godot.zip
+
+      - name: Import assets & build class_name cache
+        run: godot --headless --import --path .
+
+      - name: Run headless smoke test
+        run: godot --headless --quit-after 30 --path . res://tests/smoke_test.tscn
