@@ -1,11 +1,12 @@
+## Panel lateral derecho colapsable ("Atelier") inspirado en Cultist Simulator, con 4 pestañas progresivas:
+## - `Shop`: licencias de tamaño (Acto I y escala grande Acto II), helpers y mesas del salón.
+## - `Study`: Play-Vows voluntarios (Agon, al estilo *Homo Ludens*) e investigaciones temporizadas.
+## - `Potlatch`: reinicio de prestigio (Grand Potlatch) y árbol permanente de Epifanía.
+## - `Style`: temas permanentes del paño de mesa, paletas de aura para helpers y controles de guardado.
+## Por qué no reconstruye nodos al refrescar: arma las 4 páginas una sola vez en `_build_ui()` y luego
+## solo actualiza textos, visibilidad y estilos cacheados in-place para no trabar la UI en endgame.
 class_name ShopSidebar
 extends Control
-
-## Collapsible Cultist-inspired right-hand docked drawer with 4 progressive tabs:
-##   - Shop: Puzzle Size Licenses (Act I & Act II Grand Scale) + Helpers & Play-Community Hall Tables
-##   - Study: Homo Ludens Play-Vows (Agon) + Timed in-run Research projects
-##   - Potlatch: Grand Potlatch Reincarnation + Permanent Epiphany Skill Tree
-##   - Style: Permanent Credit-bought Table Felt Themes, Helper Aura Palettes & Save Controls
 
 signal request_reset_save()
 
@@ -24,43 +25,45 @@ var _toggle_btn: Button
 var _header_title: Label
 var _stats_label: Label
 
-# Tab buttons & scroll panes
+# Botones de pestañas y contenedores scrolleables pre-construidos
 var _tab_buttons: Dictionary = {}
 var _tab_containers: Dictionary = {}
 
-# Shop tab refs
+# Referencias a tarjetas de la pestaña Shop
 var _tier_card: PanelContainer
 var _tier_title_lbl: Label
 var _tier_desc_lbl: Label
 var _tier_buy_btn: Button
 var _cards: Dictionary = {}
 
-# Study (Play-Vows + Research) tab refs
+# Referencias de la pestaña Study (Play-Vows + Research)
 var _vow_status_lbl: Label
 var _vow_cards: Dictionary = {}
 var _research_status_lbl: Label
 var _research_bar: ProgressBar
 var _research_cards: Dictionary = {}
 
-# Potlatch (Prestige) tab refs
+# Referencias de la pestaña Potlatch (Prestigio)
 var _epiphany_lbl: Label
 var _reincarnate_info_lbl: Label
 var _reincarnate_btn: Button
 var _skill_cards: Dictionary = {}
 
-# Style tab refs
+# Referencias de la pestaña Style
 var _theme_buttons: Dictionary = {}
 var _palette_buttons: Dictionary = {}
 var _save_status_lbl: Label
 var _reset_save_btn: Button
 
 
+## Construye toda la jerarquía de las 4 pestañas una única vez, conecta señales de `GameState` y aplica el estado inicial.
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# El contenedor raíz ignora el mouse para no tapar los clics sobre la mesa 3D fuera del panel.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_ui()
 
-	# Throttle high-frequency credit ticks (~6 Hz max) to eliminate endgame UI stutter!
+	# Limitamos los refrescos por ticks de créditos (~6 Hz máx) para eliminar tirones de UI en endgame.
 	GameState.credits_changed.connect(func(_c): _mark_dirty())
 	GameState.upgrade_purchased.connect(func(_id, _l): refresh_all())
 	GameState.tier_changed.connect(func(_i): refresh_all())
@@ -87,6 +90,7 @@ func _ready() -> void:
 	refresh_all()
 
 
+## Aplica throttling a los refrescos marcados como sucios (`_dirty`) para evitar re-estilizar botones en cada frame.
 func _process(delta: float) -> void:
 	if not _dirty:
 		return
@@ -101,6 +105,7 @@ func _mark_dirty() -> void:
 	_dirty = true
 
 
+## Construye el panel lateral, su cabecera, la barra de 4 pestañas, la tira de estadísticas y el botón flotante de reapertura.
 func _build_ui() -> void:
 	_panel = PanelContainer.new()
 	_panel.anchor_left = 1.0
@@ -125,7 +130,7 @@ func _build_ui() -> void:
 	vbox.add_theme_constant_override("separation", 7)
 	_panel.add_child(vbox)
 
-	# Header row
+	# Fila de cabecera
 	var header := HBoxContainer.new()
 	vbox.add_child(header)
 
@@ -140,7 +145,7 @@ func _build_ui() -> void:
 	hide_btn.pressed.connect(func(): _set_open(false))
 	header.add_child(hide_btn)
 
-	# 4-Tab Bar (progressive disclosure hides locked tabs cleanly)
+	# Barra de 4 pestañas (la divulgación progresiva oculta las pestañas bloqueadas sin reconstruir la barra)
 	var tab_bar := HBoxContainer.new()
 	tab_bar.add_theme_constant_override("separation", 4)
 	vbox.add_child(tab_bar)
@@ -161,7 +166,7 @@ func _build_ui() -> void:
 		tab_bar.add_child(tb)
 		_tab_buttons[tid] = tb
 
-	# Live metrics strip
+	# Tira de métricas en vivo
 	_stats_label = Label.new()
 	_stats_label.add_theme_font_size_override("font_size", 11)
 	_stats_label.add_theme_color_override("font_color", Color(0.68, 0.82, 0.80))
@@ -170,7 +175,7 @@ func _build_ui() -> void:
 
 	vbox.add_child(HSeparator.new())
 
-	# Build each scrollable tab page
+	# Construye las 4 páginas scrolleables de entrada y luego solo alterna `visible` al cambiar de pestaña.
 	_tab_containers["shop"] = _build_shop_tab()
 	_tab_containers["research"] = _build_research_tab()
 	_tab_containers["skills"] = _build_skills_tab()
@@ -182,7 +187,7 @@ func _build_ui() -> void:
 		sc.visible = (tid == "shop")
 		vbox.add_child(sc)
 
-	# Floating reopen pill when collapsed
+	# Pastilla flotante para volver a desplegar el panel cuando está colapsado
 	_toggle_btn = _make_flat_button("◀ Atelier", Color(0.11, 0.19, 0.21))
 	_toggle_btn.anchor_left = 1.0
 	_toggle_btn.anchor_right = 1.0
@@ -197,6 +202,7 @@ func _build_ui() -> void:
 	add_child(_toggle_btn)
 
 
+## Crea un `ScrollContainer` vertical (sin scroll horizontal) con su `VBoxContainer` interno y devuelve ambos.
 func _make_scroll_list() -> Array:
 	var scroll := ScrollContainer.new()
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -207,6 +213,7 @@ func _make_scroll_list() -> Array:
 	return [scroll, list]
 
 
+## Arma la pestaña `Shop` instanciando la tarjeta de próximo tamaño y todas las mejoras definidas en `GameState.UPGRADE_ORDER`.
 func _build_shop_tab() -> Control:
 	var pair := _make_scroll_list()
 	var scroll: ScrollContainer = pair[0]
@@ -222,12 +229,13 @@ func _build_shop_tab() -> Control:
 	return scroll
 
 
+## Arma la pestaña `Study` con las tarjetas de Play-Vows (Agon) arriba y la mesa de investigaciones temporizadas abajo.
 func _build_research_tab() -> Control:
 	var pair := _make_scroll_list()
 	var scroll: ScrollContainer = pair[0]
 	var list: VBoxContainer = pair[1]
 
-	# --- Homo Ludens Play-Vows (Voluntary Binding Rules / Agon) ---
+	# --- Play-Vows voluntarios (Agon / *Homo Ludens*) ---
 	var vow_hdr := Label.new()
 	vow_hdr.text = "PLAY-VOWS (AGON · MASTER-PIECE SEALS)"
 	vow_hdr.add_theme_font_size_override("font_size", 11)
@@ -289,7 +297,7 @@ func _build_research_tab() -> Control:
 	res_hdr.add_theme_color_override("font_color", Color(0.54, 0.88, 0.90))
 	list.add_child(res_hdr)
 
-	# Active study progress banner
+	# Cartel superior con el progreso de la investigación en curso
 	var banner := PanelContainer.new()
 	var bsb := StyleBoxFlat.new()
 	bsb.bg_color = Color(0.065, 0.115, 0.135, 0.96)
@@ -366,12 +374,13 @@ func _build_research_tab() -> Control:
 	return scroll
 
 
+## Arma la pestaña `Potlatch` con el altar de reencarnación y las tarjetas del árbol permanente de Epifanía.
 func _build_skills_tab() -> Control:
 	var pair := _make_scroll_list()
 	var scroll: ScrollContainer = pair[0]
 	var list: VBoxContainer = pair[1]
 
-	# Prestige / Reincarnation Altar Card
+	# Tarjeta del altar de Prestigio / Reencarnación
 	var altar := PanelContainer.new()
 	var asb := StyleBoxFlat.new()
 	asb.bg_color = Color(0.11, 0.075, 0.14, 0.96)
@@ -453,6 +462,7 @@ func _build_skills_tab() -> Control:
 	return scroll
 
 
+## Arma la pestaña `Style` con temas de mesa, paletas de aura para helpers y controles de guardado manual/borrado.
 func _build_style_tab() -> Control:
 	var pair := _make_scroll_list()
 	var scroll: ScrollContainer = pair[0]
@@ -582,6 +592,7 @@ func _make_card_panel(accent: Color) -> PanelContainer:
 	return card
 
 
+## Construye la tarjeta destacada para comprar la licencia del siguiente tamaño de puzzle (o mostrar el tope de acto).
 func _build_tier_unlock_card() -> PanelContainer:
 	var card := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
@@ -618,6 +629,7 @@ func _build_tier_unlock_card() -> PanelContainer:
 	return card
 
 
+## Crea la tarjeta de una mejora de tienda y guarda sus referencias en `_cards` para actualizarla sin recrear nodos.
 func _build_upgrade_card(id: String) -> Control:
 	var def: Dictionary = GameState.UPGRADE_DEFS[id]
 	var accent: Color = def["accent"]
@@ -683,6 +695,7 @@ func _make_flat_button(text_str: String, bg_col: Color) -> Button:
 	return btn
 
 
+## Cambia la pestaña activa, limpia confirmaciones pendientes para evitar clics accidentales y refresca solo la pestaña visible.
 func _select_tab(tid: String) -> void:
 	_active_tab = tid
 	_reincarnate_confirm = false
@@ -698,15 +711,16 @@ func _select_tab(tid: String) -> void:
 	refresh_all()
 
 
+## Aplica divulgación progresiva a la barra de pestañas y marca `Study` con `●` (estudiando) o `★` (voto activo).
 func _refresh_tab_bar() -> void:
-	# Study tab (Play-Vows + Research) is visible as soon as the Atelier unlocks so players can take Vows in Act I!
+	# La pestaña Study se habilita ni bien abre el Atelier para que puedas tomar votos desde el Acto I.
 	var show_research: bool = GameState.shop_unlocked
 	var show_skills: bool = GameState.has_conquered_1000 or GameState.reincarnation_count > 0 or GameState.epiphany > 0
 
 	(_tab_buttons["research"] as Control).visible = show_research
 	(_tab_buttons["skills"] as Control).visible = show_skills
 
-	# Fall back to Shop if active tab became hidden (e.g. after Reset Save)
+	# Si la pestaña abierta se ocultó (por ejemplo tras un Reset Save), volvemos a Shop.
 	if (_active_tab == "research" and not show_research) or (_active_tab == "skills" and not show_skills):
 		_active_tab = "shop"
 		for k in _tab_containers.keys():
@@ -749,6 +763,7 @@ func _apply_visibility() -> void:
 	_toggle_btn.visible = not _is_open
 
 
+## Despliega el panel con un fade-in suave la primera vez que se desbloquea el Atelier.
 func _on_shop_unlocked(unlocked: bool) -> void:
 	if unlocked:
 		_is_open = true
@@ -771,6 +786,7 @@ func _on_buy_tier_pressed() -> void:
 		SfxSynth.play("buy", 0.02)
 
 
+## Ejecuta el Grand Potlatch con confirmación en dos pasos para evitar reinicios accidentales de la partida.
 func _on_reincarnate_pressed() -> void:
 	if not GameState.can_reincarnate():
 		return
@@ -782,6 +798,7 @@ func _on_reincarnate_pressed() -> void:
 	GameState.perform_reincarnation()
 
 
+## Borra el guardado tras pedir una segunda confirmación explícita en el mismo botón.
 func _on_reset_save_pressed() -> void:
 	if not _reset_save_confirm:
 		_reset_save_confirm = true
@@ -792,6 +809,7 @@ func _on_reset_save_pressed() -> void:
 	request_reset_save.emit()
 
 
+## Actualiza la barra y el tiempo restante de la investigación activa sin refrescar el resto del panel.
 func _on_research_progress(rid: String, elapsed: float, duration: float) -> void:
 	if _research_bar == null or _research_status_lbl == null:
 		return
@@ -801,6 +819,7 @@ func _on_research_progress(rid: String, elapsed: float, duration: float) -> void
 	_research_bar.value = clampf((elapsed / maxf(duration, 0.01)) * 100.0, 0.0, 100.0)
 
 
+## Sincroniza visibilidad, barra de pestañas, tira superior de stats y actualiza únicamente la pestaña activa in-place.
 func refresh_all() -> void:
 	_apply_visibility()
 	_refresh_tab_bar()
@@ -829,6 +848,7 @@ func refresh_all() -> void:
 			_refresh_style_tab()
 
 
+## Actualiza la tarjeta de próximo tamaño y los costos/visibilidad/niveles de cada mejora en la pestaña `Shop`.
 func _refresh_shop_tab() -> void:
 	if GameState.has_next_tier_to_unlock():
 		var next_idx: int = GameState.unlocked_tier_max + 1
@@ -896,8 +916,9 @@ func _refresh_shop_tab() -> void:
 				_style_buy_button(btn, Color(0.08, 0.11, 0.13), Color(0.46, 0.52, 0.54), Color(0.2, 0.25, 0.28))
 
 
+## Actualiza el estado de cada Play-Vow (intacto/en cola/disponible) y el avance/requisitos de las investigaciones en `Study`.
 func _refresh_research_tab() -> void:
-	# Update Play-Vows (Agon)
+	# Actualiza Play-Vows (Agon)
 	if _vow_status_lbl != null:
 		var intact: int = GameState.get_intact_vow_count()
 		if intact > 0:
@@ -971,6 +992,7 @@ func _refresh_research_tab() -> void:
 				_style_buy_button(btn, Color(0.08, 0.11, 0.13), Color(0.46, 0.52, 0.54))
 
 
+## Actualiza la Epifanía pendiente por prestigiar, el botón de Potlatch y los niveles/costos del árbol permanente.
 func _refresh_skills_tab() -> void:
 	var pending: int = GameState.get_pending_epiphany()
 	var seals_total: int = GameState.get_masterpiece_seal_count()
@@ -1015,6 +1037,7 @@ func _refresh_skills_tab() -> void:
 				_style_buy_button(btn, Color(0.10, 0.10, 0.14), Color(0.48, 0.48, 0.56))
 
 
+## Actualiza los botones de compra/equipado de temas de mesa y paletas de aura, más el botón de reinicio de save.
 func _refresh_style_tab() -> void:
 	for tid in GameState.TABLE_THEME_ORDER:
 		if not _theme_buttons.has(tid):
@@ -1062,8 +1085,9 @@ func _refresh_style_tab() -> void:
 		_reset_save_btn.text = "Reset Save"
 
 
+## Estiliza un botón de compra/estado cacheando `_style_key` en metadata para evitar alocar `StyleBoxFlat` innecesarios.
 func _style_buy_button(btn: Button, bg: Color, text_col: Color, border_col: Color = Color(0.28, 0.34, 0.36)) -> void:
-	# Skip StyleBoxFlat reallocation when visual state is unchanged (eliminates GC stutter on credit ticks!)
+	# Saltea la realocación de StyleBoxFlat si el color no cambió: esto evita tirones de GC en cada tick de créditos.
 	var style_key: String = "%d|%d|%d" % [bg.to_rgba32(), text_col.to_rgba32(), border_col.to_rgba32()]
 	if btn.has_meta("_style_key") and str(btn.get_meta("_style_key")) == style_key:
 		return

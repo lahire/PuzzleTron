@@ -1,0 +1,588 @@
+class_name GameCatalog
+extends RefCounted
+
+## Catálogo central de datos del juego (tiers, mejoras, investigaciones, prestigio,
+## desafíos y cosméticos).
+##
+## La idea de tener todo acá es que el juego lee estas definiciones de forma dinámica:
+## si agregás una mejora nueva a `UPGRADE_DEFS` y la sumás a `UPGRADE_ORDER`, una
+## investigación a `RESEARCH_DEFS`/`RESEARCH_ORDER` o un tema a `TABLE_THEMES` y
+## `TABLE_THEME_ORDER`, la tienda, el guardado y la interfaz se actualizan solos sin
+## tener que tocar código por todos lados.
+
+enum PuzzleMode {
+	HANDS_ON,    # Juego manual sobre la mesa principal
+	SWARM_MACRO, # Escala masiva / modo macro
+}
+
+
+## Identificadores tipados de mejoras de la tienda (usar estas constantes en lugar de strings sueltos).
+class UpgradeId:
+	const AUTO_CURSOR: String = "auto_cursor"
+	const COLOR_SORTER: String = "color_sorter"
+	const PIECE_FLIPPER: String = "piece_flipper"
+	const SORTING_PLATE: String = "sorting_plate"
+	const CURSOR_PRECISION: String = "cursor_precision"
+	const CURSOR_AGILITY: String = "cursor_agility"
+	const ART_APPRAISAL: String = "art_appraisal"
+	const HALL_TABLE: String = "void_table"
+	const GUILD_PATRONAGE: String = "void_conductor"
+	const GRAND_CHAPTERS: String = "dimensional_stack"
+
+
+## Identificadores tipados del árbol de investigación.
+class ResearchId:
+	const BORDER_INTUITION: String = "border_intuition"
+	const COLOR_CLUSTERING: String = "color_clustering"
+	const SHAPE_SILHOUETTES: String = "shape_silhouettes"
+	const PRECISION_SORTING: String = "precision_sorting"
+	const TABLE_EXT_1: String = "table_ext_1"
+	const TABLE_EXT_2: String = "table_ext_2"
+	const BATCH_FLIPPING: String = "batch_flipping"
+	const MULTI_LINK_SYNERGY: String = "multi_link_synergy"
+	const OVERCLOCKED_BLINK: String = "overclocked_blink"
+
+
+## Identificadores tipados de habilidades permanentes de Prestige.
+class SkillId:
+	const STARTING_ENTOURAGE: String = "starting_entourage"
+	const RETAINED_PLATES: String = "retained_plates"
+	const UPRIGHT_UNBOX: String = "upright_unbox"
+	const SCHOLARLY_FOCUS: String = "scholarly_focus"
+	const GALLERY_MASTERY: String = "gallery_mastery"
+	const HALL_ARCHITECTURE: String = "void_blueprints"
+
+
+## Identificadores tipados de reglas de desafío opcionales.
+class VowId:
+	const BLIND_CANVAS: String = "blind_canvas"
+	const PURE_HAND: String = "pure_hand"
+	const SHADOW_SPREAD: String = "shadow_spread"
+
+
+## Identificadores tipados de temas visuales para el paño de la mesa.
+class ThemeId:
+	const CULTIST_TEAL: String = "cultist_teal"
+	const CRIMSON_VELVET: String = "crimson_velvet"
+	const EMERALD_BAIZE: String = "emerald_baize"
+	const MIDNIGHT_OBSIDIAN: String = "midnight_obsidian"
+	const ROYAL_AMETHYST: String = "royal_amethyst"
+	const WARM_WALNUT: String = "warm_walnut"
+	const OBSIDIAN_GOLD: String = "obsidian_gold"
+	const COSO_LOCO: String = "coso_loco"
+
+
+## Identificadores tipados de paletas visuales para los asistentes de la mesa.
+class PaletteId:
+	const SPECTRAL: String = "spectral"
+	const GILDED: String = "gilded"
+	const ASTRAL_CYAN: String = "astral_cyan"
+	const EMBER_GOLD: String = "ember_gold"
+
+
+## Curva de progresión de tamaños de rompecabezas: Acto I (50 -> 1,000) y Acto II (10K -> 1e20).
+const TIERS: Array[Dictionary] = [
+	{
+		"name": "Niños 50",
+		"cols": 10,
+		"rows": 5,
+		"piece_count": 50.0,
+		"piece_exp": 0,
+		"mode": PuzzleMode.HANDS_ON,
+		"reward_mult": 1.0,
+		"unlock_cost": 0.0,
+		"unlock_exp": 0,
+	},
+	{
+		"name": "Jóvenes 100",
+		"cols": 10,
+		"rows": 10,
+		"piece_count": 100.0,
+		"piece_exp": 0,
+		"mode": PuzzleMode.HANDS_ON,
+		"reward_mult": 1.8,
+		"unlock_cost": 600.0,
+		"unlock_exp": 0,
+	},
+	{
+		"name": "Basic 300",
+		"cols": 20,
+		"rows": 15,
+		"piece_count": 300.0,
+		"piece_exp": 0,
+		"mode": PuzzleMode.HANDS_ON,
+		"reward_mult": 3.8,
+		"unlock_cost": 4500.0,
+		"unlock_exp": 0,
+	},
+	{
+		"name": "Principiante 500",
+		"cols": 25,
+		"rows": 20,
+		"piece_count": 500.0,
+		"piece_exp": 0,
+		"mode": PuzzleMode.HANDS_ON,
+		"reward_mult": 8.0,
+		"unlock_cost": 35000.0,
+		"unlock_exp": 0,
+	},
+	{
+		"name": "Avanzado 750",
+		"cols": 30,
+		"rows": 25,
+		"piece_count": 750.0,
+		"piece_exp": 0,
+		"mode": PuzzleMode.HANDS_ON,
+		"reward_mult": 18.0,
+		"unlock_cost": 250000.0,
+		"unlock_exp": 0,
+	},
+	{
+		"name": "Experto 1000",
+		"cols": 40,
+		"rows": 25,
+		"piece_count": 1000.0,
+		"piece_exp": 0,
+		"mode": PuzzleMode.HANDS_ON,
+		"reward_mult": 45.0,
+		"unlock_cost": 2000000.0,
+		"unlock_exp": 0,
+	},
+	# --- Act II: Escala masiva tras el primer Prestige ---
+	{
+		"name": "Super 10K",
+		"cols": 10,
+		"rows": 10,
+		"piece_count": 1.0,
+		"piece_exp": 4,
+		"mode": PuzzleMode.SWARM_MACRO,
+		"reward_mult": 180.0,
+		"unlock_cost": 1.2,
+		"unlock_exp": 7,
+	},
+	{
+		"name": "ONE MILLON DO, digo piezas 1M",
+		"cols": 10,
+		"rows": 10,
+		"piece_count": 1.0,
+		"piece_exp": 6,
+		"mode": PuzzleMode.SWARM_MACRO,
+		"reward_mult": 1600.0,
+		"unlock_cost": 4.0,
+		"unlock_exp": 8,
+	},
+	{
+		"name": "Numeros con e principiante 1e12",
+		"cols": 10,
+		"rows": 10,
+		"piece_count": 1.0,
+		"piece_exp": 12,
+		"mode": PuzzleMode.SWARM_MACRO,
+		"reward_mult": 60000.0,
+		"unlock_cost": 1.0,
+		"unlock_exp": 11,
+	},
+	{
+		"name": "Uno por diez a la veinte 1e20",
+		"cols": 10,
+		"rows": 10,
+		"piece_count": 1.0,
+		"piece_exp": 20,
+		"mode": PuzzleMode.SWARM_MACRO,
+		"reward_mult": 1.0e7,
+		"unlock_cost": 1.0,
+		"unlock_exp": 15,
+	},
+]
+
+
+## Definiciones de mejoras de la tienda.
+## Para sumar una mejora nueva, agregá su clave en `UpgradeId`, definila acá y sumala a `UPGRADE_ORDER`:
+## la UI de la tienda, los costos y el sistema de guardado la toman automáticamente.
+const UPGRADE_DEFS: Dictionary = {
+	UpgradeId.AUTO_CURSOR: {
+		"title": "Mano Fantasma",
+		"desc": "Una mano automática que agarra y conecta piezas por vos.",
+		"base_cost": 10.0,
+		"growth": 1.48,
+		"max_level": 10000,
+		"accent": Color(0.263, 0.778, 0.784, 1.0),
+		"void_only": false,
+	},
+	UpgradeId.COLOR_SORTER: {
+		"title": "Ojo Fantasma",
+		"desc": "Un asistente que agrupa y ordena las piezas sueltas por color.",
+		"base_cost": 15.0,
+		"growth": 1.55,
+		"max_level": 12,
+		"accent": Color(0.76, 0.44, 0.78),
+		"void_only": false,
+	},
+	UpgradeId.PIECE_FLIPPER: {
+		"title": "Saltador",
+		"desc": "Da vuelta automáticamente las piezas que salen boca abajo.",
+		"base_cost": 20.0,
+		"growth": 1.48,
+		"max_level": 12,
+		"accent": Color(0.95, 0.72, 0.26),
+		"void_only": false,
+	},
+	UpgradeId.SORTING_PLATE: {
+		"title": "Plato",
+		"desc": "Bandeja para organizar piezas. Cada plato activo da +25% precisión y +35% velocidad a las manos automáticas.",
+		"base_cost": 25.0,
+		"growth": 1.68,
+		"max_level": 6,
+		"accent": Color(0.84, 0.68, 0.34),
+		"void_only": false,
+	},
+	UpgradeId.CURSOR_PRECISION: {
+		"title": "Mano Firme",
+		"desc": "+6% de precisión base para que las manos automáticas acierten más encastres.",
+		"base_cost": 30.0,
+		"growth": 1.58,
+		"max_level": 10,
+		"accent": Color(0.42, 0.68, 0.92),
+		"void_only": false,
+	},
+	UpgradeId.CURSOR_AGILITY: {
+		"title": "Muñeca Firme",
+		"desc": "+22% de velocidad de movimiento para todos los asistentes de la mesa.",
+		"base_cost": 35.0,
+		"growth": 1.55,
+		"max_level": 15,
+		"accent": Color(0.92, 0.56, 0.34),
+		"void_only": false,
+	},
+	UpgradeId.ART_APPRAISAL: {
+		"title": "Billetera Fantasma",
+		"desc": "Aumenta los créditos que ganás por cada pieza y cada rompecabezas completado.",
+		"base_cost": 50.0,
+		"growth": 1.82,
+		"max_level": 35,
+		"accent": Color(0.94, 0.80, 0.36),
+		"void_only": false,
+	},
+	# --- Mejoras de Atelier Hall (visibles después del primer Prestige) ---
+	UpgradeId.HALL_TABLE: {
+		"title": "Mesa del Atelier",
+		"desc": "Agrega una mesa adicional en tu salón de Atelier para armar otros cuadros en paralelo y generar créditos pasivamente.",
+		"base_cost": 2500.0,
+		"growth": 1.62,
+		"max_level": 50,
+		"accent": Color(0.78, 0.62, 0.34),
+		"void_only": true,
+	},
+	UpgradeId.GUILD_PATRONAGE: {
+		"title": "Mecenazgo del Gremio",
+		"desc": "Multiplica los créditos pasivos que generan todas tus mesas del Atelier.",
+		"base_cost": 12000.0,
+		"growth": 1.85,
+		"max_level": 30,
+		"accent": Color(0.42, 0.80, 0.82),
+		"void_only": true,
+	},
+	UpgradeId.GRAND_CHAPTERS: {
+		"title": "Salas en Serie",
+		"desc": "Multiplica x10 la cantidad efectiva de mesas en tu Atelier para escalar el ingreso pasivo sin llenar el salón.",
+		"base_cost": 100000.0,
+		"growth": 2.40,
+		"max_level": 24,
+		"accent": Color(0.86, 0.56, 0.94),
+		"void_only": true,
+	},
+}
+
+## Orden de aparición de las mejoras en el menú de tienda.
+const UPGRADE_ORDER: Array[String] = [
+	UpgradeId.AUTO_CURSOR,
+	UpgradeId.COLOR_SORTER,
+	UpgradeId.PIECE_FLIPPER,
+	UpgradeId.SORTING_PLATE,
+	UpgradeId.CURSOR_PRECISION,
+	UpgradeId.CURSOR_AGILITY,
+	UpgradeId.ART_APPRAISAL,
+	UpgradeId.HALL_TABLE,
+	UpgradeId.GUILD_PATRONAGE,
+	UpgradeId.GRAND_CHAPTERS,
+]
+
+
+## Definiciones del árbol de investigación cronometrada.
+## Sumar una entrada acá y en `RESEARCH_ORDER` la integra automáticamente en el panel,
+## sus requisitos previos y el guardado en JSON.
+const RESEARCH_DEFS: Dictionary = {
+	ResearchId.BORDER_INTUITION: {
+		"title": "Detección de bordes",
+		"desc": "Las manos fantasma pueden reconocer bordes",
+		"cost": 40.0,
+		"duration": 15.0,
+		"requires": [],
+	},
+	ResearchId.TABLE_EXT_1: {
+		"title": "Mesa grande",
+		"desc": "Hacemos la mesa mas grande",
+		"cost": 90.0,
+		"duration": 20.0,
+		"requires": [],
+	},
+	ResearchId.COLOR_CLUSTERING: {
+		"title": "Clustering de colores",
+		"desc": "Los ojos fantasma pueden ordenar clusters por colores.",
+		"cost": 140.0,
+		"duration": 25.0,
+		"requires": [ResearchId.BORDER_INTUITION],
+	},
+	ResearchId.PRECISION_SORTING: {
+		"title": "Mejora en sorting",
+		"desc": "Mejor forma de ordernar (y priorizar bordes) (+25% sorter speed, +5% plate accuracy).",
+		"cost": 320.0,
+		"duration": 30.0,
+		"requires": [ResearchId.COLOR_CLUSTERING],
+	},
+	ResearchId.BATCH_FLIPPING: {
+		"title": "Dar vuelta en masa",
+		"desc": "Se dan vuelta piezas de a varias",
+		"cost": 550.0,
+		"duration": 35.0,
+		"requires": [],
+	},
+	ResearchId.SHAPE_SILHOUETTES: {
+		"title": "Ver formas",
+		"desc": "La matrix te revela como separar patrones en las piezas (se ordenan mas rapido)",
+		"cost": 850.0,
+		"duration": 42.0,
+		"requires": [ResearchId.COLOR_CLUSTERING],
+	},
+	ResearchId.TABLE_EXT_2: {
+		"title": "Tablón",
+		"desc": "Ya no entrás en una mesita. Welcome to the big leagues",
+		"cost": 1500.0,
+		"duration": 48.0,
+		"requires": [ResearchId.TABLE_EXT_1],
+	},
+	ResearchId.MULTI_LINK_SYNERGY: {
+		"title": "Acuerdo entre privados",
+		"desc": "Cuando juntás multiples piezas al mismo tiempo, conseguís más fondos",
+		"cost": 2000.0,
+		"duration": 50.0,
+		"requires": [ResearchId.SHAPE_SILHOUETTES],
+	},
+	ResearchId.OVERCLOCKED_BLINK: {
+		"title": "<teleports behind you>",
+		"desc": "Más velocidad para la automatización. Ni idea que tan rapido puede ir.",
+		"cost": 3500.0,
+		"duration": 58.0,
+		"requires": [ResearchId.SHAPE_SILHOUETTES],
+	},
+}
+
+## Orden de las investigaciones en la pestaña de I+D.
+const RESEARCH_ORDER: Array[String] = [
+	ResearchId.BORDER_INTUITION,
+	ResearchId.TABLE_EXT_1,
+	ResearchId.COLOR_CLUSTERING,
+	ResearchId.PRECISION_SORTING,
+	ResearchId.BATCH_FLIPPING,
+	ResearchId.SHAPE_SILHOUETTES,
+	ResearchId.TABLE_EXT_2,
+	ResearchId.MULTI_LINK_SYNERGY,
+	ResearchId.OVERCLOCKED_BLINK,
+]
+
+
+## Habilidades permanentes de Prestige (se conservan tras cada reinicio).
+const SKILL_DEFS: Dictionary = {
+	SkillId.STARTING_ENTOURAGE: {
+		"title": "Inicio Asistido",
+		"desc": "Arrancás cada Prestige con asistentes automáticos ya desbloqueados (Lv1: Mano, Lv2: Ojo, Lv3: Saltador).",
+		"base_cost": 2,
+		"growth": 2.0,
+		"max_level": 3,
+	},
+	SkillId.UPRIGHT_UNBOX: {
+		"title": "Directo de fábrica",
+		"desc": "Reduce permanentemente la cantidad de piezas que aparecen boca abajo al abrir un rompecabezas.",
+		"base_cost": 2,
+		"growth": 2.0,
+		"max_level": 4,
+	},
+	SkillId.GALLERY_MASTERY: {
+		"title": "Galería de arte",
+		"desc": "+10% más de créditos por cada cuadro distinto completado en tu galería.",
+		"base_cost": 3,
+		"growth": 2.0,
+		"max_level": 5,
+	},
+	SkillId.SCHOLARLY_FOCUS: {
+		"title": "Foco Académico",
+		"desc": "Aumenta la velocidad de todas tus investigaciones (+50% por nivel).",
+		"base_cost": 2,
+		"growth": 2.0,
+		"max_level": 4,
+	},
+	SkillId.RETAINED_PLATES: {
+		"title": "Platos Heredados",
+		"desc": "Empezás cada Prestige con platos de clasificación ya colocados en la mesa.",
+		"base_cost": 3,
+		"growth": 2.0,
+		"max_level": 3,
+	},
+	SkillId.HALL_ARCHITECTURE: {
+		"title": "Planos del Atelier",
+		"desc": "Abarata las mesas del Atelier (-15% por nivel) y multiplica x2.5 su ingreso pasivo.",
+		"base_cost": 4,
+		"growth": 2.2,
+		"max_level": 5,
+	},
+}
+
+## Orden de aparición en el árbol de Prestige.
+const SKILL_ORDER: Array[String] = [
+	SkillId.STARTING_ENTOURAGE,
+	SkillId.UPRIGHT_UNBOX,
+	SkillId.GALLERY_MASTERY,
+	SkillId.SCHOLARLY_FOCUS,
+	SkillId.RETAINED_PLATES,
+	SkillId.HALL_ARCHITECTURE,
+]
+
+
+## Reglas de desafío opcionales para multiplicar recompensas y sellar cuadros en la galería.
+const VOW_DEFS: Dictionary = {
+	VowId.BLIND_CANVAS: {
+		"title": "Sin Referencia",
+		"desc": "Regla de desafío: oculta la imagen de referencia de la caja y la vista previa.",
+		"credit_bonus": 0.50,
+	},
+	VowId.PURE_HAND: {
+		"title": "A Mano Pura",
+		"desc": "Regla de desafío: armás la mesa principal sin ayuda automática (las mesas del Atelier siguen generando pasivamente).",
+		"credit_bonus": 0.75,
+	},
+	VowId.SHADOW_SPREAD: {
+		"title": "Piezas Boca Abajo",
+		"desc": "Regla de desafío: todas las piezas del rompecabezas aparecen boca abajo desde el inicio.",
+		"credit_bonus": 0.40,
+	},
+}
+
+## Orden de las reglas de desafío en la interfaz.
+const VOW_ORDER: Array[String] = [
+	VowId.BLIND_CANVAS,
+	VowId.PURE_HAND,
+	VowId.SHADOW_SPREAD,
+]
+
+
+## Temas permanentes para el paño de la mesa.
+## Si agregás un tema nuevo a `TABLE_THEMES` y a `TABLE_THEME_ORDER`, aparece solo en
+## la pestaña de estilos, aplica su shader al tablero 3D y se guarda automáticamente.
+const TABLE_THEMES: Dictionary = {
+	ThemeId.CULTIST_TEAL: {
+		"title": "Teal Clásico",
+		"cost": 0.0,
+		"center": Color(0.085, 0.165, 0.175),
+		"edge": Color(0.025, 0.052, 0.062),
+		"trim": Color(0.32, 0.27, 0.18),
+	},
+	ThemeId.CRIMSON_VELVET: {
+		"title": "Terciopelo Carmesí",
+		"cost": 250.0,
+		"center": Color(0.24, 0.065, 0.085),
+		"edge": Color(0.08, 0.020, 0.030),
+		"trim": Color(0.56, 0.44, 0.22),
+	},
+	ThemeId.EMERALD_BAIZE: {
+		"title": "Paño Esmeralda",
+		"cost": 400.0,
+		"center": Color(0.065, 0.21, 0.125),
+		"edge": Color(0.020, 0.075, 0.045),
+		"trim": Color(0.48, 0.39, 0.20),
+	},
+	ThemeId.MIDNIGHT_OBSIDIAN: {
+		"title": "Obsidiana Nocturna",
+		"cost": 750.0,
+		"center": Color(0.075, 0.085, 0.135),
+		"edge": Color(0.022, 0.025, 0.045),
+		"trim": Color(0.38, 0.46, 0.62),
+	},
+	ThemeId.ROYAL_AMETHYST: {
+		"title": "Amatista Real",
+		"cost": 1200.0,
+		"center": Color(0.165, 0.085, 0.225),
+		"edge": Color(0.055, 0.025, 0.085),
+		"trim": Color(0.62, 0.50, 0.30),
+	},
+	ThemeId.WARM_WALNUT: {
+		"title": "Nogal Cálido",
+		"cost": 2000.0,
+		"center": Color(0.195, 0.135, 0.092),
+		"edge": Color(0.072, 0.048, 0.032),
+		"trim": Color(0.68, 0.56, 0.30),
+	},
+	ThemeId.OBSIDIAN_GOLD: {
+		"title": "Obsidiana y Oro",
+		"cost": 3500.0,
+		"center": Color(0.065, 0.065, 0.082),
+		"edge": Color(0.018, 0.018, 0.024),
+		"trim": Color(0.78, 0.62, 0.24),
+	},
+	ThemeId.COSO_LOCO: {
+		"title": "DEBUG Coso Loco",
+		"cost": 200.0,
+		"center": Color(0.563, 0.153, 0.379, 1.0),
+		"edge": Color(1.0, 1.0, 1.0, 1.0),
+		"trim": Color(0.325, 0.632, 0.455, 1.0),
+	},
+}
+
+## Orden de los temas de mesa en la tienda de estilos.
+const TABLE_THEME_ORDER: Array[String] = [
+	ThemeId.CULTIST_TEAL,
+	ThemeId.CRIMSON_VELVET,
+	ThemeId.EMERALD_BAIZE,
+	ThemeId.MIDNIGHT_OBSIDIAN,
+	ThemeId.ROYAL_AMETHYST,
+	ThemeId.WARM_WALNUT,
+	ThemeId.OBSIDIAN_GOLD,
+	ThemeId.COSO_LOCO,
+]
+
+
+## Paletas cosméticas para el aura de las manos y asistentes.
+## Agregar una paleta acá y en `HELPER_PALETTE_ORDER` la habilita en todo el juego sin código extra.
+const HELPER_PALETTES: Dictionary = {
+	PaletteId.SPECTRAL: {
+		"title": "Espectral (Original)",
+		"cost": 0.0,
+		"tint": Color(1.0, 1.0, 1.0),
+		"override": false,
+	},
+	PaletteId.GILDED: {
+		"title": "Bronce Dorado",
+		"cost": 300.0,
+		"tint": Color(0.98, 0.82, 0.36),
+		"override": true,
+	},
+	PaletteId.ASTRAL_CYAN: {
+		"title": "Cian Astral",
+		"cost": 650.0,
+		"tint": Color(0.28, 0.88, 0.96),
+		"override": true,
+	},
+	PaletteId.EMBER_GOLD: {
+		"title": "Ámbar Ígneo",
+		"cost": 1200.0,
+		"tint": Color(0.98, 0.56, 0.22),
+		"override": true,
+	},
+}
+
+## Orden de las paletas de asistentes en la tienda de estilos.
+const HELPER_PALETTE_ORDER: Array[String] = [
+	PaletteId.SPECTRAL,
+	PaletteId.GILDED,
+	PaletteId.ASTRAL_CYAN,
+	PaletteId.EMBER_GOLD,
+]

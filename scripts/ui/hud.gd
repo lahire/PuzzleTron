@@ -1,10 +1,10 @@
+## HUD principal de Puzzletron, armado de forma procedural en código con estética de mesa tipo Cultist Simulator:
+## - CENTRO SUPERIOR: lectura principal de Créditos, Cr/s suavizado, % completado, insignia de Epifanía y botón de Galería.
+## - DOCK INFERIOR: título/artista del cuadro, acciones rápidas y controles de automatización, selector de tier y velocidad (Pause/1x/2x).
+## - EXTRAS: visor flotante arrastrable de la obra de referencia (oculto bajo el voto Blind Canvas) y toast de finalización.
+## Toda la interfaz se construye por código para evitar escenas `.tscn` rígidas y compartir helpers de estilo.
 class_name HUD
 extends Control
-
-## Redesigned Cultist Simulator-inspired tabletop HUD for Puzzletron:
-## - TOP CENTER: Prominent Credits readout, smooth rolling Cr/s estimate, % Puzzle Complete, Epiphany badge, and Gallery button
-## - BOTTOM DOCK: Compact painting title/artist, smaller action & automation buttons, tier switcher, and Pause/1x/2x
-## - Floating draggable reference artwork overlay (veiled under Blind Canvas Play-Vow) & completion toast.
 
 signal request_new_painting()
 signal request_select_tier(tier_idx: int)
@@ -54,8 +54,11 @@ var _counters_dirty: bool = false
 var _counters_accum: float = 0.0
 
 
+## Construye las barras, capa de popups y overlays por código, conecta las señales de `GameState` y sincroniza el estado inicial.
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	# El HUD raíz deja pasar el mouse (`MOUSE_FILTER_IGNORE`) para no tapar el arrastre sobre la mesa 3D;
+	# solo bloquean entrada los paneles concretos que tienen botones o cabecera arrastrable.
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	_popup_layer = Control.new()
@@ -68,6 +71,8 @@ func _ready() -> void:
 	_build_completion_toast()
 	_build_reference_overlay()
 
+	# Las señales de alta frecuencia (créditos y progreso por pieza) solo marcan `_counters_dirty`
+	# para agrupar los refrescos en `_process` y no recalcular texto en cada encastre.
 	GameState.credits_changed.connect(func(_c): _counters_dirty = true)
 	GameState.upgrade_purchased.connect(func(_id, _l):
 		_refresh_counters()
@@ -94,6 +99,7 @@ func _ready() -> void:
 	_on_time_scale_changed(GameState.time_scale)
 
 
+## Aplica throttling al refresco de contadores (`COUNTER_THROTTLE_SEC`) y al Cr/s (cada 0.25s) para mantener fluido el framerate en endgame.
 func _process(delta: float) -> void:
 	if _counters_dirty:
 		_counters_accum += delta
@@ -116,9 +122,11 @@ func set_catalog_total(total: int) -> void:
 	_refresh_counters()
 
 
+## Proyecta una posición 3D de la mesa a 2D en pantalla y lanza un `+X Cr` animado, solo para encastres manuales (`by_player`).
 func spawn_credit_popup(world_pos: Vector3, reward: BigNumber, by_player: bool) -> void:
-	# Cookie Clicker style: ONLY spawn floating popups when the HUMAN places a piece.
-	# Automation income is reflected smoothly via the top-bar Cr/s readout to preserve endgame FPS!
+	# Estilo Cookie Clicker: SOLO spawneamos popups flotantes cuando el JUGADOR HUMANO encastra una pieza.
+	# Si los helpers automáticos crearan un Label + Tween por cada pieza en endgame saturarían el árbol y el FPS;
+	# su ingreso se muestra de forma limpia en el contador `Cr/s` de la barra superior.
 	if not by_player or _camera == null:
 		return
 	var screen_pos: Vector2 = _camera.unproject_position(world_pos + Vector3(0.0, 0.25, 0.0))
@@ -144,12 +152,14 @@ func hide_completion_toast() -> void:
 		_toast_panel.visible = false
 
 
+## Oculta el visor de referencia si se activó el voto `blind_canvas` y refresca los contadores.
 func _on_vows_changed() -> void:
 	if GameState.is_vow_active_and_intact("blind_canvas") and is_reference_overlay_visible():
 		hide_reference_overlay()
 	_refresh_counters()
 
 
+## Atajos globales del HUD: `ESC` cierra el visor de referencia si está abierto y `Space` alterna pausa / 1x.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.keycode == KEY_ESCAPE and is_reference_overlay_visible():
@@ -161,6 +171,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+## Construye la barra superior centrada con créditos, Cr/s, progreso del cuadro, Epifanía (si aplica) y acceso a la Galería.
 func _build_top_credits_bar() -> void:
 	var center := CenterContainer.new()
 	center.anchor_left = 0.0
@@ -229,6 +240,7 @@ func _build_top_credits_bar() -> void:
 	hb.add_child(_gallery_btn)
 
 
+## Construye el dock inferior de dos filas: acciones de tablero y automatización arriba; selector de tier, controles y velocidad abajo.
 func _build_bottom_dock() -> void:
 	var bar := PanelContainer.new()
 	bar.anchor_left = 0.0
@@ -344,6 +356,7 @@ func _build_bottom_dock() -> void:
 	speed_box.add_child(_btn_fast)
 
 
+## Construye el cartel superior de victoria (no bloquea el mouse para seguir viendo o moviendo cosas en la mesa).
 func _build_completion_toast() -> void:
 	_toast_panel = PanelContainer.new()
 	_toast_panel.anchor_left = 0.5
@@ -374,6 +387,7 @@ func _build_completion_toast() -> void:
 	_toast_panel.add_child(_toast_label)
 
 
+## Construye el visor flotante y arrastrable con la imagen completa de referencia (se abre al hacer doble clic en la tapa de la caja).
 func _build_reference_overlay() -> void:
 	_ref_overlay = PanelContainer.new()
 	_ref_overlay.name = "ReferenceOverlay"
@@ -429,6 +443,7 @@ func _build_reference_overlay() -> void:
 	vb.add_child(_ref_texture_rect)
 
 
+## Carga la textura, título y cantidad de piezas en el visor flotante, ajustando su tamaño al aspect ratio del cuadro.
 func set_reference_artwork(tex: Texture2D, title: String, piece_count: String) -> void:
 	if _ref_texture_rect == null:
 		return
@@ -445,9 +460,11 @@ func set_reference_artwork(tex: Texture2D, title: String, piece_count: String) -
 			h = max_h
 			w = h * aspect
 		_ref_texture_rect.custom_minimum_size = Vector2(w, h)
+	# Resetea el tamaño del PanelContainer para que se encoja o estire exacto al nuevo TextureRect.
 	_ref_overlay.size = Vector2.ZERO
 
 
+## Muestra el visor de referencia (salvo bajo el voto `blind_canvas`) asegurando que quede dentro de la pantalla.
 func show_reference_overlay() -> void:
 	if GameState.is_vow_active_and_intact("blind_canvas"):
 		return
@@ -473,6 +490,7 @@ func is_reference_overlay_visible() -> bool:
 	return _ref_overlay != null and _ref_overlay.visible
 
 
+## Permite arrastrar el visor de referencia desde su barra superior sin filtrar clics a la cámara ni a las piezas debajo.
 func _on_ref_header_gui_input(event: InputEvent) -> void:
 	if _ref_overlay == null:
 		return
@@ -491,6 +509,7 @@ func _on_ref_header_gui_input(event: InputEvent) -> void:
 		_ref_overlay.accept_event()
 
 
+## Limita la posición del visor flotante para que no se pierda fuera de la ventana ni tape el dock inferior.
 func _clamp_ref_overlay_to_viewport() -> void:
 	if _ref_overlay == null:
 		return
@@ -511,12 +530,14 @@ func _clamp_ref_overlay_to_viewport() -> void:
 func _make_pill(txt: String, bg_col: Color, font_px: int = 12) -> Button:
 	var b := Button.new()
 	b.text = txt
+	# FOCUS_NONE evita que apretar Space para pausar vuelva a disparar el último botón del HUD clickeado.
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_size_override("font_size", font_px)
 	_set_pill_color(b, bg_col, false)
 	return b
 
 
+## Estiliza un botón tipo pill (`normal`, `hover`, `pressed`) destacando el borde dorado cuando representa un estado activo.
 func _set_pill_color(b: Button, bg_col: Color, active: bool) -> void:
 	var n := StyleBoxFlat.new()
 	n.bg_color = bg_col
@@ -548,6 +569,7 @@ func _on_time_scale_changed(scale_val: float) -> void:
 	_set_pill_color(_btn_fast, Color(0.42, 0.34, 0.16) if scale_val > 1.5 else Color(0.12, 0.16, 0.19), scale_val > 1.5)
 
 
+## Muestra los botones de pausa de helpers y "Stop at 1 Left" solo cuando ya compraste al menos una mejora de automatización.
 func _refresh_automation_buttons() -> void:
 	var has_auto: bool = (
 		GameState.get_upgrade_level("auto_cursor")
@@ -567,6 +589,7 @@ func _refresh_automation_buttons() -> void:
 		_set_pill_color(_stop_one_left_btn, Color(0.18, 0.38, 0.30) if one_left else Color(0.12, 0.17, 0.20), one_left)
 
 
+## Actualiza contadores y muestra el cartel de cuadro completado, destacando si se selló un Master-Piece bajo votos activos.
 func _on_puzzle_completed(_tier_index: int, bonus: BigNumber) -> void:
 	_refresh_counters()
 	var vow_cnt: int = GameState.get_intact_vow_count()
@@ -578,6 +601,7 @@ func _on_puzzle_completed(_tier_index: int, bonus: BigNumber) -> void:
 	_toast_panel.visible = true
 
 
+## Refresca el indicador de `Cr/s` y lo oculta cuando todavía es despreciable para no ensuciar la barra superior.
 func _refresh_cps_label() -> void:
 	if _cps_lbl == null:
 		return
@@ -589,6 +613,7 @@ func _refresh_cps_label() -> void:
 		_cps_lbl.text = "(+%s/s)" % cps.format(1)
 
 
+## Sincroniza todas las lecturas numéricas del HUD (tier actual vs. próximo, créditos, progreso, Epifanía y contador de galería).
 func _refresh_counters() -> void:
 	_counters_dirty = false
 	_counters_accum = 0.0

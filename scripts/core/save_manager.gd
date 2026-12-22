@@ -67,6 +67,9 @@ func serialize_state() -> Dictionary:
 	}
 
 
+## Restaura todo el estado desde un diccionario deserializado de JSON.
+## Usa helpers tipados (`_load_bn`, `_load_int_dict`, `_load_bool_dict`, etc.) para
+## validar claves contra `GameCatalog` y evitar que saves viejos o corruptos rompan los tipos.
 func deserialize_state(data: Dictionary) -> bool:
 	if data.is_empty():
 		return false
@@ -98,12 +101,12 @@ func deserialize_state(data: Dictionary) -> bool:
 
 	_load_bool_dict(data, "owned_table_themes", GameState.owned_table_themes, GameState.TABLE_THEMES)
 	GameState.active_table_theme = _pick_owned_cosmetic(
-		data, "active_table_theme", GameState.TABLE_THEMES, GameState.owned_table_themes, "cultist_teal"
+		data, "active_table_theme", GameState.TABLE_THEMES, GameState.owned_table_themes, GameCatalog.ThemeId.CULTIST_TEAL
 	)
 
 	_load_bool_dict(data, "owned_helper_palettes", GameState.owned_helper_palettes, GameState.HELPER_PALETTES)
 	GameState.active_helper_palette = _pick_owned_cosmetic(
-		data, "active_helper_palette", GameState.HELPER_PALETTES, GameState.owned_helper_palettes, "spectral"
+		data, "active_helper_palette", GameState.HELPER_PALETTES, GameState.owned_helper_palettes, GameCatalog.PaletteId.SPECTRAL
 	)
 
 	_load_bool_dict(data, "selected_vows", GameState.selected_vows, GameState.VOW_DEFS)
@@ -163,6 +166,7 @@ func _pick_owned_cosmetic(data: Dictionary, key: String, valid_defs: Dictionary,
 	return fallback
 
 
+## Serializa el progreso actual a JSON y lo escribe en disco en `path`.
 func save_game(path: String = DEFAULT_SAVE_PATH) -> bool:
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
@@ -172,6 +176,7 @@ func save_game(path: String = DEFAULT_SAVE_PATH) -> bool:
 	return true
 
 
+## Lee y parsea el archivo JSON de guardado en `path` para restaurar la partida.
 func load_game(path: String = DEFAULT_SAVE_PATH) -> bool:
 	if not FileAccess.file_exists(path):
 		return false

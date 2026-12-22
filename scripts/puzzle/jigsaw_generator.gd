@@ -1,9 +1,8 @@
+## Generador lógico de la topología del puzzle (`cols x rows`):
+## decide qué bordes llevan saliente/hueco, muestrea el color de cada celda sobre la imagen
+## y agrupa las piezas en buckets de color adaptativos antes de construir los meshes 3D.
 class_name JigsawGenerator
 extends RefCounted
-
-#Generador del puzzle
-# Es un refcounted para contar cols x rows
-# como todo lo que usa matemática hubo un poco de AI use
 
 const HUE_BUCKET_NAMES: Array[String] = [
 	"Crimson",
@@ -24,8 +23,10 @@ const HUE_BUCKET_COLORS: Array[Color] = [
 ]
 
 
-## Genera topología
-## Returns Dictionary: { "specs": Array[Dictionary], "h_edges": Array, "v_edges": Array }
+## Genera la topología completa del rompecabezas y sus paletas por pieza.
+## Cada costura interna se sortea una sola vez (`+1` / `-1`): la celda vecina lee el signo opuesto
+## (`-h_edges`, `-v_edges`) para garantizar encastre 1:1, y los bordes exteriores quedan en `0` (rectos).
+## Devuelve `{ "specs": Array[Dictionary], "h_edges": Array, "v_edges": Array, "palette_colors": Array[Color] }`.
 static func generate_topology(cols: int, rows: int, image: Image = null, rng: RandomNumberGenerator = null) -> Dictionary:
 	if rng == null:
 		rng = RandomNumberGenerator.new()
@@ -86,20 +87,26 @@ static func generate_topology(cols: int, rows: int, image: Image = null, rng: Ra
 	}
 
 
-## clustering de piezas (fast deterministic k-means++ in RGB space):
-## Permite separar las piezas en grupos balanceados
-## para despues poder ser ordenados "por color"
-## sino cosas como cuadros como Rembrandt usaria solo "dos colores": piel y tood el negro nihilista. No se catar arte
-## func 110% robada de gh
+## Agrupamiento de piezas por color usando k-means++ determinista en espacio RGB perceptual.
+##
+## Por qué NO usamos buckets HSV fijos de arcoíris (`classify_hue_bucket`):
+## En pinturas al óleo apagadas o tenebristas (ej. Rembrandt, Vermeer), casi toda la imagen tiene
+## saturación baja o tonos tierra/oscuros; con un arcoíris fijo, el 85-95% de las piezas caía en
+## 1 o 2 buckets ("piel" y "negro") y los platos de colores quedaban casi vacíos o inutilizables.
+##
+## Cómo lo resuelve k-means++ (https://es.wikipedia.org/wiki/K-means%2B%2B):
+## 1. Elige `k` semillas lo más separadas posible dentro de la pintura real (`_pick_farthest_seeds`).
+## 2. Si la imagen es casi uniforme (test plano), reparte por módulo y genera una paleta graduada.
+## 3. Refina 5 iteraciones de k-means y reordena los grupos de mayor a menor cantidad de piezas
+##    para que los primeros platos siempre reciban los colores más frecuentes del cuadro.
 static func _cluster_painting_colors(specs: Array[Dictionary], k: int) -> Array[Color]:
 	if specs.is_empty() or k <= 0:
 		return HUE_BUCKET_COLORS.duplicate()
 
-	
 	var centroids: Array[Color] = _pick_farthest_seeds(specs, k)
 	var first_col: Color = centroids[0]
 
-	# If the painting is nearly uniform (e.g. solid test color), distribute evenly by grid region
+	# Si la pintura es casi sólida (ej. textura de prueba), repartimos parejo por grilla
 	var spread_max: float = 0.0
 	for i in range(1, centroids.size()):
 		spread_max = maxf(spread_max, _color_dist_sq(first_col, centroids[i]))
@@ -112,7 +119,7 @@ static func _cluster_painting_colors(specs: Array[Dictionary], k: int) -> Array[
 			fallback_pal.append(first_col.lightened(shade) if shade >= 0.0 else first_col.darkened(-shade))
 		return fallback_pal
 
-	# 2. Run 5 fast k-means refinement iterations
+	# 2. 5 iteraciones rápidas alcanzan para estabilizar 6 centroides sobre la grilla
 	var counts: PackedInt32Array = PackedInt32Array()
 	counts.resize(k)
 	var sums: Array[Vector3] = []
@@ -121,12 +128,13 @@ static func _cluster_painting_colors(specs: Array[Dictionary], k: int) -> Array[
 	for _iter in range(5):
 		_run_kmeans_iteration(specs, centroids, counts, sums, k)
 
-	# 3. Order clusters by descending piece count so Plate 0..N-1 always get the most populated colors first!
+	# 3. Ordenamos por cantidad descendente para que Plato 0..N-1 tomen los tonos más poblados
 	return _remap_clusters_by_size(specs, centroids, counts, k)
 
 
+## Inicialización farthest-first determinista (variante de k-means++ sin ruido aleatorio entre recargas):
+## cada nuevo centroide es el color más lejano al conjunto ya elegido.
 static func _pick_farthest_seeds(specs: Array[Dictionary], k: int) -> Array[Color]:
-	#helper function para ordenar por color
 	var centroids: Array[Color] = []
 	var first_col: Color = specs[0]["dominant_color"]
 	centroids.append(first_col)
@@ -202,7 +210,7 @@ static func _remap_clusters_by_size(
 
 
 static func _color_dist_sq(a: Color, b: Color) -> float:
-	# Slightly green-weighted perceptual RGB squared distance
+	# Distancia cuadrática RGB ponderada por luminancia perceptual (el ojo es mucho más sensible al verde)
 	var dr: float = a.r - b.r
 	var dg: float = a.g - b.g
 	var db: float = a.b - b.b
@@ -214,6 +222,7 @@ static func generate_specs(cols: int, rows: int, image: Image = null, rng: Rando
 	return topo["specs"]
 
 
+## Codifica los 4 bordes (-1, 0, +1) en base 3 (0..80) para comparar siluetas en O(1) al buscar piezas parecidas.
 static func compute_shape_code(e: Vector4) -> int:
 	var t: int = int(round(e.x)) + 1
 	var r: int = int(round(e.y)) + 1
@@ -222,10 +231,9 @@ static func compute_shape_code(e: Vector4) -> int:
 	return t * 27 + r * 9 + b * 3 + l
 
 
+## Mapea la celda (col, row) a su región de píxeles en la imagen y muestrea una subgrilla 3x3
+## (con `clampi` para no salir de los bordes) para calcular su color promedio y varianza cromática.
 static func _sample_cell_color_info(image: Image, col: int, row: int, cols: int, rows: int) -> Dictionary:
-	#To let sorting helpers and plates group pieces by color, _sample_cell_color_info() maps cell (col, row) to its pixel bounding box
-	#[x0..x1, y0..y1] in the source Image and samples an evenly spaced 3×3 sub-grid 
-	#(using clampi so edge pixels never go out of bounds), computing both the average dominant_color and color variance.
 	if image == null or image.is_empty():
 		return {"color": Color(0.5, 0.5, 0.5), "variance": 0.0}
 

@@ -1,8 +1,8 @@
+## Tapa de la caja del puzzle.
+## Funciona como referencia visual movible sobre la mesa: muestra el arte del cuadro,
+## el título y la cantidad de piezas (salvo que esté activo el voto "blind_canvas").
 class_name PuzzleBox
 extends Node3D
-
-## Tapa de la caja
-## funciona como referencia visual de puzzle
 
 const BASE_WIDTH: float = 7.2
 const BOX_HEIGHT: float = 0.36
@@ -88,7 +88,7 @@ func _build_box_meshes() -> void:
 	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	add_child(_title_label)
 
-	# Hacemos esto clickeable
+	# Hacemos esto clickeable (capa 8 exclusiva para que _raycast_box la agarre sin pisar piezas ni trays)
 	_area = Area3D.new()
 	_area.collision_layer = 8
 	_area.collision_mask = 0
@@ -99,6 +99,8 @@ func _build_box_meshes() -> void:
 	add_child(_area)
 
 
+## Actualiza el arte, los textos y las dimensiones 3D de la tapa según el aspect ratio del cuadro.
+## También re-clampea la posición por si la caja se agrandó cerca del borde de la mesa.
 func update_cover(tex: Texture2D, image_aspect: float, piece_count: String, title_text: String) -> void:
 	var aspect: float = clampf(image_aspect, 0.85, 1.80)
 	var art_w: float = BASE_WIDTH - 0.48
@@ -166,6 +168,7 @@ func is_blind_shrouded() -> bool:
 	return _blind_vow_active and _blind_shroud != null and _blind_shroud.visible
 
 
+## Mueve la tapa en el plano XZ manteniéndola siempre dentro de los límites de la mesa.
 func move_to_world_xz(new_x: float, new_z: float) -> void:
 	var half_table: Vector2 = GameState.get_table_dimensions() * 0.5
 	var max_x: float = maxf(half_table.x - box_size.x * 0.5 - 0.4, 1.0)
@@ -174,6 +177,7 @@ func move_to_world_xz(new_x: float, new_z: float) -> void:
 	position.z = clampf(new_z, -max_z, max_z)
 
 
+## Devuelve true si el punto cae dentro de la tapa más un margen de seguridad (para no spawnear piezas abajo).
 func contains_point_with_margin(world_pt: Vector3, margin: float = 0.8) -> bool:
 	var half_x: float = (box_size.x * scale.x) * 0.5 + margin
 	var half_z: float = (box_size.y * scale.z) * 0.5 + margin

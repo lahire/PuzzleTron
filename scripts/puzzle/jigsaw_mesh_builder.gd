@@ -1,15 +1,15 @@
+## Constructor de meshes 3D para piezas de rompecabezas usando la curva Bézier cúbica
+## de 3 segmentos de Draradech (https://draradech.github.io/jigsaw/jigsaw.html).
+## Si querés repasar la intuición geométrica de las Bézier cúbicas y sus manejadores,
+## mirá la charla de Freya Holmér: https://www.youtube.com/watch?v=aVwxzDHniEw
 class_name JigsawMeshBuilder
 extends RefCounted
 
-## Crea el arraymesh de la pieza de rompecabezas usando el algoritmo Draradech 3-segment Cubic Bezier jigsaw puzzle
-# Robado de gh con algunos toques.
-# aca hay mucho room para optimizar
-
 const PIECE_THICKNESS: float = 0.036
-const CURVE_SUBDIVISIONS: int = 6 # 6 steps * 3 Bezier segments = 18 smooth points per tabbed edge
-const TAB_SIZE: float = 0.105     # Classic Ravensburger tab proportion (~21% total tab diameter)
-const EDGE_JITTER: float = 0.038  # Organic asymmetry per edge
-const CORNER_JITTER: float = 0.045 # Subtle organic vertex displacement on interior grid corners
+const CURVE_SUBDIVISIONS: int = 6 # 6 pasos * 3 segmentos Bézier = 18 puntos suaves por borde con pestaña
+const TAB_SIZE: float = 0.105     # Proporción clásica tipo Ravensburger (~21% de diámetro de pestaña)
+const EDGE_JITTER: float = 0.038  # Asimetría orgánica distinta por cada borde
+const CORNER_JITTER: float = 0.045 # Desplazamiento sutil en esquinas internas de la grilla
 
 
 static func _eval_cubic_bezier(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector2, t: float) -> Vector2:
@@ -17,9 +17,10 @@ static func _eval_cubic_bezier(p0: Vector2, p1: Vector2, p2: Vector2, p3: Vector
 	return (u * u * u) * p0 + (3.0 * u * u * t) * p1 + (3.0 * u * t * t) * p2 + (t * t * t) * p3
 
 
-## Samples Draradech's 3-segment cubic Bezier curve from corner `start_pt` to `end_pt`
-## in normalized grid coordinates. Returns intermediate + end points (excluding start_pt, including end_pt)
-## OR full polyline including start_pt and end_pt when `include_endpoints` is true.
+## Muestrea la curva de Draradech (3 segmentos Bézier cúbicos enlazados) entre `start_pt` y `end_pt`
+## en coordenadas normalizadas de grilla. Los 10 puntos de control `P0..P9` en espacio `(largo, ancho)`
+## dibujan cuello, cabeza de la pestaña y hombro de regreso, modulados por `EDGE_JITTER` para que no haya
+## dos cortes iguales. Si `sign_dir == 0` (borde exterior del cuadro), devuelve solo la recta de 2 puntos.
 static func _sample_draradech_edge(
 	start_pt: Vector2,
 	end_pt: Vector2,
@@ -33,7 +34,7 @@ static func _sample_draradech_edge(
 		return pts
 
 	var edge_vec: Vector2 = end_pt - start_pt
-	# Perpendicular vector pointing outward to the right of start->end
+	# Vector perpendicular hacia la derecha del sentido start -> end
 	var perp_vec := Vector2(-edge_vec.y, edge_vec.x)
 	var flip: float = float(sign_dir)
 
@@ -44,7 +45,7 @@ static func _sample_draradech_edge(
 	var e: float = rng.randf_range(-EDGE_JITTER, EDGE_JITTER)
 	var t: float = TAB_SIZE * rng.randf_range(0.90, 1.10)
 
-	# Draradech P0..P9 control points in (length l, width w) coordinates
+	# 10 puntos de control P0..P9 de Draradech en coordenadas (largo l, ancho w)
 	var c_pts: Array[Vector2] = [
 		Vector2(0.0, 0.0),
 		Vector2(0.2, flip * a),
@@ -75,8 +76,13 @@ static func _sample_draradech_edge(
 	return pts
 
 
-## Generates exact matching ArrayMesh objects for every cell in a cols x rows puzzle.
-## Returns Dictionary keyed by Vector2i(col, row) -> ArrayMesh (surface 0 = top art, surface 1 = 3D cardboard rim).
+## Genera un `ArrayMesh` exacto para cada celda `Vector2i(col, row)` del puzzle `cols x rows`
+## (superficie 0 = cara superior con el arte, superficie 1 = canto 3D de cartón).
+##
+## Por qué muestreamos cada costura UNA sola vez y la invertimos al armar el borde inferior/izquierdo:
+## si cada pieza calculara su propio borde por separado (aunque usara la misma fórmula), el jitter
+## aleatorio o diferencias de coma flotante dejarían rendijas visibles o z-fighting entre vecinas.
+## Al compartir la misma polilínea y recorrerla al revés en la pieza adyacente, el encastre es cero-luz.
 static func build_puzzle_meshes(
 	cols: int,
 	rows: int,
@@ -86,7 +92,7 @@ static func build_puzzle_meshes(
 	rim_material: Material,
 	rng: RandomNumberGenerator
 ) -> Dictionary:
-	# 1. Shared grid corners (rows + 1) x (cols + 1) with organic jitter on interior vertices
+	# 1. Esquinas compartidas (rows + 1) x (cols + 1); solo desplazamos esquinas internas para conservar el marco recto
 	var corners: Array = []
 	for r in range(rows + 1):
 		var row_c: Array[Vector2] = []
@@ -100,7 +106,7 @@ static func build_puzzle_meshes(
 			row_c.append(Vector2(float(c) + jx, float(r) + jy))
 		corners.append(row_c)
 
-	# 2. Sample every horizontal edge (rows + 1) x cols from left -> right
+	# 2. Costuras horizontales compartidas (izquierda -> derecha)
 	var h_polylines: Array = []
 	for r in range(rows + 1):
 		var row_p: Array[PackedVector2Array] = []
@@ -109,7 +115,7 @@ static func build_puzzle_meshes(
 			row_p.append(_sample_draradech_edge(corners[r][c], corners[r][c + 1], sign_dir, rng))
 		h_polylines.append(row_p)
 
-	# 3. Sample every vertical edge rows x (cols + 1) from top -> bottom
+	# 3. Costuras verticales compartidas (arriba -> abajo)
 	var v_polylines: Array = []
 	for r in range(rows):
 		var row_p: Array[PackedVector2Array] = []
@@ -118,24 +124,24 @@ static func build_puzzle_meshes(
 			row_p.append(_sample_draradech_edge(corners[r][c], corners[r + 1][c], sign_dir, rng))
 		v_polylines.append(row_p)
 
-	# 4. Assemble closed polygon & 3D ArrayMesh for each cell (c, r)
+	# 4. Arma el polígono cerrado en sentido horario (top -> right -> bottom invertido -> left invertido)
 	var meshes: Dictionary = {}
 	for r in range(rows):
 		for c in range(cols):
 			var poly := PackedVector2Array()
-			# Top edge: left -> right (exclude final point since Right edge starts with it)
+			# Borde superior: izq -> der (omitimos el último punto porque ya empieza el borde derecho)
 			var top_e: PackedVector2Array = h_polylines[r][c]
 			for i in range(top_e.size() - 1):
 				poly.append(top_e[i])
-			# Right edge: top -> bottom
+			# Borde derecho: arriba -> abajo
 			var right_e: PackedVector2Array = v_polylines[r][c + 1]
 			for i in range(right_e.size() - 1):
 				poly.append(right_e[i])
-			# Bottom edge: right -> left (reversed!)
+			# Borde inferior: der -> izq (¡invertido para compartir exactamente los vértices de la fila de abajo!)
 			var bot_e: PackedVector2Array = h_polylines[r + 1][c]
 			for i in range(bot_e.size() - 1, 0, -1):
 				poly.append(bot_e[i])
-			# Left edge: bottom -> top (reversed!)
+			# Borde izquierdo: abajo -> arriba (¡invertido para compartir exactamente los vértices de la col izquierda!)
 			var left_e: PackedVector2Array = v_polylines[r][c]
 			for i in range(left_e.size() - 1, 0, -1):
 				poly.append(left_e[i])
@@ -145,6 +151,15 @@ static func build_puzzle_meshes(
 	return meshes
 
 
+## Convierte el polígono 2D de una pieza en un `ArrayMesh` 3D de 2 superficies:
+## - Superficie 0: cara superior (+Y) con UV global del cuadro y UV2 local de celda.
+## - Superficie 1: canto extruido de cartón (`PIECE_THICKNESS` hasta `y = 0`).
+##
+## Gotcha clave de Godot 4 (winding horario en +Y):
+## Godot 4 usa sentido HORARIO como cara frontal para `cull_back`, y `Geometry2D.triangulate_polygon()`
+## no garantiza el sentido en 3D al proyectar al plano XZ. Mirando desde `+Y` hacia `-Y`, un triángulo
+## horario `(v0 -> v1 -> v2)` cumple `(v1 - v0).cross(v2 - v0).y <= 0.0`; si da `> 0.0`, invertimos
+## `i1`/`i2` —sin este chequeo la pieza queda invisible desde arriba por backface culling.
 static func _build_piece_array_mesh(
 	poly: PackedVector2Array,
 	col: int,
@@ -162,7 +177,7 @@ static func _build_piece_array_mesh(
 	var center_grid := Vector2(float(col) + 0.5, float(row) + 0.5)
 	var inv_grid := Vector2(1.0 / float(cols), 1.0 / float(rows))
 
-	# --- Surface 0: Top face (textured with painting OR card-back shader) ---
+	# --- Superficie 0: Cara superior (pintura o dorso del shader) ---
 	var tri_indices: PackedInt32Array = Geometry2D.triangulate_polygon(poly)
 	if tri_indices.is_empty():
 		return mesh
@@ -184,8 +199,7 @@ static func _build_piece_array_mesh(
 		top_uvs[i] = Vector2(pt.x * inv_grid.x, pt.y * inv_grid.y)
 		top_uv2s[i] = local
 
-	# Guarantee +Y front-facing CLOCKWISE winding for Godot 4 cull_back:
-	# Viewed from +Y looking down -Y, clockwise (v0 -> v1 -> v2) has (v1 - v0).cross(v2 - v0).y < 0.0
+	# Asegura winding horario mirando desde +Y para que cull_back no oculte la cara superior
 	var fixed_indices := PackedInt32Array()
 	fixed_indices.resize(tri_indices.size())
 	for t in range(0, tri_indices.size(), 3):
@@ -214,7 +228,7 @@ static func _build_piece_array_mesh(
 	top_arrays[Mesh.ARRAY_INDEX] = fixed_indices
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, top_arrays)
 
-	# --- Surface 1: 3D die-cut cardboard side rim ---
+	# --- Superficie 1: Canto lateral de cartón troquelado ---
 	var rim_verts := PackedVector3Array()
 	var rim_norms := PackedVector3Array()
 	var rim_indices := PackedInt32Array()
@@ -227,7 +241,7 @@ static func _build_piece_array_mesh(
 		var b_bot := Vector3(b_top.x, 0.0, b_top.z)
 
 		var edge_d: Vector3 = b_top - a_top
-		# Outward normal in XZ (polygon goes clockwise in XZ viewed from +Y, so outward is left-perp (dz, 0, -dx))
+		# Normal saliente en XZ (como el polígono va horario visto desde +Y, hacia afuera queda a la izquierda: (dz, 0, -dx))
 		var out_n := Vector3(edge_d.z, 0.0, -edge_d.x)
 		if out_n.length_squared() < 1e-8:
 			continue
@@ -243,7 +257,7 @@ static func _build_piece_array_mesh(
 		rim_norms.append(out_n)
 		rim_norms.append(out_n)
 
-		# Verify outward CLOCKWISE winding for Godot 4: front normal is -(b-a)x(c-a), so (b-a)x(c-a).dot(out_n) <= 0
+		# Mismo chequeo horario en Godot 4 para el canto: el frente es -(b-a)x(c-a), así que (b-a)x(c-a).dot(out_n) <= 0
 		var tri_n: Vector3 = (b_top - a_top).cross(a_bot - a_top)
 		if tri_n.dot(out_n) <= 0.0:
 			rim_indices.append(base_idx)

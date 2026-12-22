@@ -1,7 +1,8 @@
 class_name TableAgent
 extends Node3D
 
-## Base class for visible autonomous 3D tabletop agents (Auto-Cursor & Color Sorter).
+## Clase base para los agentes autónomos 3D visibles sobre la mesa (`AutoCursor`, `ColorSorter` y `PieceFlipper`).
+## Construye su geometría procedural, gestiona colores cosméticos, movimiento en el plano XZ y reservas de piezas.
 
 var board: PuzzleBoard
 var held_piece: PuzzlePiece = null
@@ -15,6 +16,7 @@ var _base_role_color: Color = Color.WHITE
 var _bob_time: float = 0.0
 
 
+## Construye la malla procedural del agente (cono puntero si `is_pointer` es `true`, octaedro si es `false`) y su aro luminoso en la mesa.
 func init_agent(puzzle_board: PuzzleBoard, start_pos: Vector3, base_color: Color, is_pointer: bool) -> void:
 	board = puzzle_board
 	_base_role_color = base_color
@@ -31,7 +33,7 @@ func init_agent(puzzle_board: PuzzleBoard, start_pos: Vector3, base_color: Color
 
 	_body_mesh = MeshInstance3D.new()
 	if is_pointer:
-		# Sleek inverted pointer cone like a ghostly tabletop cursor
+		# Cono invertido estilo cursor flotante sobre la mesa.
 		var cone := CylinderMesh.new()
 		cone.top_radius = 0.17
 		cone.bottom_radius = 0.015
@@ -40,7 +42,7 @@ func init_agent(puzzle_board: PuzzleBoard, start_pos: Vector3, base_color: Color
 		_body_mesh.mesh = cone
 		_body_mesh.position = Vector3(0.0, 0.22, 0.0)
 	else:
-		# Octahedral diamond emblem for the Color Sorter attendant
+		# Esfera de 6 segmentos y 2 anillos que forma un octaedro/diamante para el resto de los agentes.
 		var sphere := SphereMesh.new()
 		sphere.radius = 0.18
 		sphere.height = 0.36
@@ -52,7 +54,7 @@ func init_agent(puzzle_board: PuzzleBoard, start_pos: Vector3, base_color: Color
 	_body_mesh.material_override = _accent_mat
 	add_child(_body_mesh)
 
-	# Glowing tabletop halo ring beneath the agent
+	# Aro luminoso a ras de la mesa debajo del agente para marcar su posición real en XZ.
 	_ring_mesh = MeshInstance3D.new()
 	var torus := TorusMesh.new()
 	torus.inner_radius = 0.18
@@ -72,12 +74,14 @@ func init_agent(puzzle_board: PuzzleBoard, start_pos: Vector3, base_color: Color
 	add_child(_ring_mesh)
 
 
+## Hace flotar y girar suavemente el cuerpo del agente manteniendo el aro anclado cerca de la mesa.
 func _animate_idle_visuals(scaled_dt: float) -> void:
 	_bob_time += scaled_dt * 3.4
 	if _body_mesh != null:
 		_body_mesh.position.y = 0.22 + sin(_bob_time) * 0.055
 		_body_mesh.rotation.y += scaled_dt * 1.4
 	if _ring_mesh != null:
+		# Compensamos -position.y para que el halo quede siempre a 0.04 sobre la mesa aunque el nodo padre esté elevado.
 		_ring_mesh.position.y = -position.y + 0.04
 
 
@@ -96,6 +100,7 @@ func refresh_cosmetic_colors() -> void:
 	set_ring_color(_base_role_color)
 
 
+## Mezcla el color base del rol con la paleta cosmética activa (78% hacia el tinte) para conservar algo de identidad visual.
 func _resolve_cosmetic_color(fallback_col: Color) -> Color:
 	var pal: Dictionary = GameState.HELPER_PALETTES.get(GameState.active_helper_palette, {})
 	if bool(pal.get("override", false)):
@@ -104,7 +109,9 @@ func _resolve_cosmetic_color(fallback_col: Color) -> Color:
 	return fallback_col
 
 
+## Mueve el agente en el plano XZ hacia `goal_xz` a velocidad `speed`; devuelve `true` al llegar dentro del umbral.
 func _move_toward_xz(goal_xz: Vector3, speed: float, dt: float) -> bool:
+	# Ojo: Vector2 usa (.x, .y), así que acá goal_xz.z pasa a .y y al asignar vuelve a position.z.
 	var cur := Vector2(position.x, position.z)
 	var dst := Vector2(goal_xz.x, goal_xz.z)
 	var dist: float = cur.distance_to(dst)
@@ -118,6 +125,7 @@ func _move_toward_xz(goal_xz: Vector3, speed: float, dt: float) -> bool:
 	return false
 
 
+## Interrumpe el trabajo sobre `piece` (p. ej. si la agarra el jugador) y limpia su reserva y estado levantado.
 func interrupt_piece(piece: PuzzlePiece) -> void:
 	if target_piece == piece:
 		target_piece = null
@@ -128,6 +136,7 @@ func interrupt_piece(piece: PuzzlePiece) -> void:
 		piece.set_lifted(false)
 
 
+## Suelta `held_piece` y `target_piece` validando `is_instance_valid` y que pertenezcan a este agente para no pisar reservas ajenas.
 func release_all_reservations() -> void:
 	if is_instance_valid(held_piece) and held_piece.reserved_by == self:
 		held_piece.reserved_by = null

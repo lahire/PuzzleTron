@@ -32,8 +32,8 @@ signal void_tables_changed()
 signal vows_changed()
 
 enum PuzzleMode {
-	HANDS_ON,    # Juego manual
-	SWARM_MACRO, # Cookie Cliker
+	HANDS_ON = GameCatalog.PuzzleMode.HANDS_ON,       # Juego manual
+	SWARM_MACRO = GameCatalog.PuzzleMode.SWARM_MACRO, # Escala masiva / modo macro
 }
 
 # --- Economy  ---
@@ -81,476 +81,25 @@ var epiphany: int = 0
 var total_epiphany_earned: int = 0
 var prestige_skills: Dictionary = {} # skill_id -> int level
 
-var owned_table_themes: Dictionary = {"cultist_teal": true}
-var active_table_theme: String = "cultist_teal"
-var owned_helper_palettes: Dictionary = {"spectral": true}
-var active_helper_palette: String = "spectral"
+var owned_table_themes: Dictionary = {GameCatalog.ThemeId.CULTIST_TEAL: true}
+var active_table_theme: String = GameCatalog.ThemeId.CULTIST_TEAL
+var owned_helper_palettes: Dictionary = {GameCatalog.PaletteId.SPECTRAL: true}
+var active_helper_palette: String = GameCatalog.PaletteId.SPECTRAL
 
-## Progression curve. Act I (50 -> 1,000) + Act II Multiverso (10K -> 1e20)
-const TIERS: Array[Dictionary] = [
-	{
-		"name": "Niños 50",
-		"cols": 10,
-		"rows": 5,
-		"piece_count": 50.0,
-		"piece_exp": 0,
-		"mode": PuzzleMode.HANDS_ON,
-		"reward_mult": 1.0,
-		"unlock_cost": 0.0,
-		"unlock_exp": 0,
-	},
-	{
-		"name": "Jóvenes 100",
-		"cols": 10,
-		"rows": 10,
-		"piece_count": 100.0,
-		"piece_exp": 0,
-		"mode": PuzzleMode.HANDS_ON,
-		"reward_mult": 1.8,
-		"unlock_cost": 600.0,
-		"unlock_exp": 0,
-	},
-	{
-		"name": "Basic 300",
-		"cols": 20,
-		"rows": 15,
-		"piece_count": 300.0,
-		"piece_exp": 0,
-		"mode": PuzzleMode.HANDS_ON,
-		"reward_mult": 3.8,
-		"unlock_cost": 4500.0,
-		"unlock_exp": 0,
-	},
-	{
-		"name": "Principiante 500",
-		"cols": 25,
-		"rows": 20,
-		"piece_count": 500.0,
-		"piece_exp": 0,
-		"mode": PuzzleMode.HANDS_ON,
-		"reward_mult": 8.0,
-		"unlock_cost": 35000.0,
-		"unlock_exp": 0,
-	},
-	{
-		"name": "Avanzado 750",
-		"cols": 30,
-		"rows": 25,
-		"piece_count": 750.0,
-		"piece_exp": 0,
-		"mode": PuzzleMode.HANDS_ON,
-		"reward_mult": 18.0,
-		"unlock_cost": 250000.0,
-		"unlock_exp": 0,
-	},
-	{
-		"name": "Experto 1000",
-		"cols": 40,
-		"rows": 25,
-		"piece_count": 1000.0,
-		"piece_exp": 0,
-		"mode": PuzzleMode.HANDS_ON,
-		"reward_mult": 45.0,
-		"unlock_cost": 2000000.0,
-		"unlock_exp": 0,
-	},
-	# --- Act II: Multiverso ---
-
-	{
-		"name": "Super 10K",
-		"cols": 10,
-		"rows": 10,
-		"piece_count": 1.0,
-		"piece_exp": 4,
-		"mode": PuzzleMode.SWARM_MACRO,
-		"reward_mult": 180.0,
-		"unlock_cost": 1.2,
-		"unlock_exp": 7,
-	},
-	{
-		"name": "ONE MILLON DO, digo piezas 1M",
-		"cols": 10,
-		"rows": 10,
-		"piece_count": 1.0,
-		"piece_exp": 6,
-		"mode": PuzzleMode.SWARM_MACRO,
-		"reward_mult": 1600.0,
-		"unlock_cost": 4.0,
-		"unlock_exp": 8,
-	},
-	{
-		"name": "Numeros con e principiante 1e12",
-		"cols": 10,
-		"rows": 10,
-		"piece_count": 1.0,
-		"piece_exp": 12,
-		"mode": PuzzleMode.SWARM_MACRO,
-		"reward_mult": 60000.0,
-		"unlock_cost": 1.0,
-		"unlock_exp": 11,
-	},
-	{
-		"name": "Uno por diez a la veinte 1e20",
-		"cols": 10,
-		"rows": 10,
-		"piece_count": 1.0,
-		"piece_exp": 20,
-		"mode": PuzzleMode.SWARM_MACRO,
-		"reward_mult": 1.0e7,
-		"unlock_cost": 1.0,
-		"unlock_exp": 15,
-	},
-]
-
-const UPGRADE_DEFS: Dictionary = {
-	"auto_cursor": {
-		"title": "Mano Fantasma",
-		"desc": "Una mano fantasma moviendo piezas",
-		"base_cost": 10.0,
-		"growth": 1.48,
-		"max_level": 10000,
-		"accent": Color(0.263, 0.778, 0.784, 1.0),
-		"void_only": false,
-	},
-	"color_sorter": {
-		"title": "Ojo fantasma",
-		"desc": "Un ojo que intenta ordenar las piezas por color",
-		"base_cost": 15.0,
-		"growth": 1.55,
-		"max_level": 12,
-		"accent": Color(0.76, 0.44, 0.78),
-		"void_only": false,
-	},
-	"piece_flipper": {
-		"title": "Saltador",
-		"desc": "Da vuelta piezas",
-		"base_cost": 20.0,
-		"growth": 1.48,
-		"max_level": 12,
-		"accent": Color(0.95, 0.72, 0.26),
-		"void_only": false,
-	},
-	"sorting_plate": {
-		"title": "Plato",
-		"desc": "Un plato para colocar piezas. Piezas en el plato le dan a las mano fantasma +25% accuracy & +35% speed.",
-		"base_cost": 25.0,
-		"growth": 1.68,
-		"max_level": 6,
-		"accent": Color(0.84, 0.68, 0.34),
-		"void_only": false,
-	},
-	"cursor_precision": {
-		"title": "Mano Firme",
-		"desc": "+6% mas precisión para las mano fantasma",
-		"base_cost": 30.0,
-		"growth": 1.58,
-		"max_level": 10,
-		"accent": Color(0.42, 0.68, 0.92),
-		"void_only": false,
-	},
-	"cursor_agility": {
-		"title": "Muñeca Firme",
-		"desc": "+22% Más velocidad.",
-		"base_cost": 35.0,
-		"growth": 1.55,
-		"max_level": 15,
-		"accent": Color(0.92, 0.56, 0.34),
-		"void_only": false,
-	},
-	"art_appraisal": {
-		"title": "Billetera Fantasma",
-		"desc": "Más plata por cada puzzle completado",
-		"base_cost": 50.0,
-		"growth": 1.82,
-		"max_level": 35,
-		"accent": Color(0.94, 0.80, 0.36),
-		"void_only": false,
-	},
-	# --- Upgrades visibles despues del second reset ---
-	"void_table": {
-		"title": "Una mesa",
-		"desc": "Agrega una mesa fantasma en el universo para resolver otros puzzles. Genera créditos pasivamente",
-		"base_cost": 2500.0,
-		"growth": 1.62,
-		"max_level": 50,
-		"accent": Color(0.78, 0.62, 0.34),
-		"void_only": true,
-	},
-	"void_conductor": {
-		"title": "Patronaje",
-		"desc": "Aumenta la generación de créditos generados por las mesas fantasma.",
-		"base_cost": 12000.0,
-		"growth": 1.85,
-		"max_level": 30,
-		"accent": Color(0.42, 0.80, 0.82),
-		"void_only": true,
-	},
-	"dimensional_stack": {
-		"title": "Una...¿mesa?",
-		"desc": "Rompe reglas de la física y agrega mesas en lugares imposibles. Ya no hay universo que contenga las piezas. Hay que colocar todo en su lugar",
-		"base_cost": 100000.0,
-		"growth": 2.40,
-		"max_level": 24,
-		"accent": Color(0.86, 0.56, 0.94),
-		"void_only": true,
-	},
-}
-
-#Array para el menú
-const UPGRADE_ORDER: Array[String] = [
-	"auto_cursor",
-	"color_sorter",
-	"piece_flipper",
-	"sorting_plate",
-	"cursor_precision",
-	"cursor_agility",
-	"art_appraisal",
-	"void_table",
-	"void_conductor",
-	"dimensional_stack",
-]
-
-## Researchs
-const RESEARCH_DEFS: Dictionary = {
-	"border_intuition": {
-		"title": "Detección de bordes",
-		"desc": "Las manos fantasma pueden reconocer bordes",
-		"cost": 40.0,
-		"duration": 15.0,
-		"requires": [],
-	},
-	"table_ext_1": {
-		"title": "Mesa grande",
-		"desc": "Hacemos la mesa mas grande",
-		"cost": 90.0,
-		"duration": 20.0,
-		"requires": [],
-	},
-	"color_clustering": {
-		"title": "Clustering de colores",
-		"desc": "Los ojos fantasma pueden ordenar clusters por colores.",
-		"cost": 140.0,
-		"duration": 25.0,
-		"requires": ["border_intuition"],
-	},
-	"precision_sorting": {
-		"title": "Mejora en sorting",
-		"desc": "Mejor forma de ordernar (y priorizar bordes) (+25% sorter speed, +5% plate accuracy).",
-		"cost": 320.0,
-		"duration": 30.0,
-		"requires": ["color_clustering"],
-	},
-	"batch_flipping": {
-		"title": "Dar vuelta en masa",
-		"desc": "Se dan vuelta piezas de a varias",
-		"cost": 550.0,
-		"duration": 35.0,
-		"requires": [],
-	},
-	"shape_silhouettes": {
-		"title": "Ver formas",
-		"desc": "La matrix te revela como separar patrones en las piezas (se ordenan mas rapido)",
-		"cost": 850.0,
-		"duration": 42.0,
-		"requires": ["color_clustering"],
-	},
-	"table_ext_2": {
-		"title": "Tablón",
-		"desc": "Ya no entrás en una mesita. Welcome to the big leagues",
-		"cost": 1500.0,
-		"duration": 48.0,
-		"requires": ["table_ext_1"],
-	},
-	"multi_link_synergy": {
-		"title": "Acuero entre privados",
-		"desc": "Cuando juntás multiples piezas al mismo tiempo, conseguís más fondos",
-		"cost": 2000.0,
-		"duration": 50.0,
-		"requires": ["shape_silhouettes"],
-	},
-	"overclocked_blink": {
-		"title": "<telerports behind you>",
-		"desc": "Más velocidad para la automatización. Ni idea que tan rapido puede ir.",
-		"cost": 3500.0,
-		"duration": 58.0,
-		"requires": ["shape_silhouettes"],
-	},
-}
-
-const RESEARCH_ORDER: Array[String] = [
-	"border_intuition",
-	"table_ext_1",
-	"color_clustering",
-	"precision_sorting",
-	"batch_flipping",
-	"shape_silhouettes",
-	"table_ext_2",
-	"multi_link_synergy",
-	"overclocked_blink",
-]
-
-## Mejoras de prestigio
-const SKILL_DEFS: Dictionary = {
-	"starting_entourage": {
-		"title": "Quickstart",
-		"desc": "Arrancar la partida con cosas",
-		"base_cost": 2,
-		"growth": 2.0,
-		"max_level": 3,
-	},
-	"upright_unbox": {
-		"title": "Directo de fábrica",
-		"desc": "Reduce la cantidad de piezas boca abajo",
-		"base_cost": 2,
-		"growth": 2.0,
-		"max_level": 4,
-	},
-	"gallery_mastery": {
-		"title": "galería de arte",
-		"desc": "+10% más plata por cuadro",
-		"base_cost": 3,
-		"growth": 2.0,
-		"max_level": 5,
-	},
-	"scholarly_focus": {
-		"title": "CONICET",
-		"desc": "Mas velocidad de investigación",
-		"base_cost": 2,
-		"growth": 2.0,
-		"max_level": 4,
-	},
-	"retained_plates": {
-		"title": "Roba tapper",
-		"desc": "arracanr el juego con trays",
-		"base_cost": 3,
-		"growth": 2.0,
-		"max_level": 3,
-	},
-	"void_blueprints": {
-		"title": "Sacarle plata al infinito",
-		"desc": "Las mesas del multiverso generan mas plata",
-		"base_cost": 4,
-		"growth": 2.2,
-		"max_level": 5,
-	},
-}
-
-const SKILL_ORDER: Array[String] = [
-	"starting_entourage",
-	"upright_unbox",
-	"gallery_mastery",
-	"scholarly_focus",
-	"retained_plates",
-	"void_blueprints",
-]
-
-#Desafíos
-const VOW_DEFS: Dictionary = {
-	"blind_canvas": {
-		"title": "Sin referencia",
-		"desc": "No hay referencia ni imagen. Buena suerte",
-		"credit_bonus": 0.50,
-	},
-	"pure_hand": {
-		"title": "Homo Ludens",
-		"desc": "Derrota el concepto de automatización y hace que hagas todo vos mismo. El multiverso sigue generando pasivamnte",
-		"credit_bonus": 0.75,
-	},
-	"shadow_spread": {
-		"title": "dado vuelta estas vos",
-		"desc": "Todas las piezas aparecen boca abajo",
-		"credit_bonus": 0.40,
-	},
-}
-
-const VOW_ORDER: Array[String] = [
-	"blind_canvas",
-	"pure_hand",
-	"shadow_spread",
-]
-
-## Cosmetics
-const TABLE_THEMES: Dictionary = {
-	"cultist_teal": {
-		"title": "Lorem Impsum",
-		"cost": 0.0,
-		"center": Color(0.085, 0.165, 0.175),
-		"edge": Color(0.025, 0.052, 0.062),
-		"trim": Color(0.32, 0.27, 0.18),
-	},
-	"crimson_velvet": {
-		"title": "dolor sit amet",
-		"cost": 250.0,
-		"center": Color(0.24, 0.065, 0.085),
-		"edge": Color(0.08, 0.020, 0.030),
-		"trim": Color(0.56, 0.44, 0.22),
-	},
-	"emerald_baize": {
-		"title": "consectetur adipiscing elit",
-		"cost": 400.0,
-		"center": Color(0.065, 0.21, 0.125),
-		"edge": Color(0.020, 0.075, 0.045),
-		"trim": Color(0.48, 0.39, 0.20),
-	},
-	"midnight_obsidian": {
-		"title": "Mauris lacinia sapien",
-		"cost": 750.0,
-		"center": Color(0.075, 0.085, 0.135),
-		"edge": Color(0.022, 0.025, 0.045),
-		"trim": Color(0.38, 0.46, 0.62),
-	},
-	"royal_amethyst": {
-		"title": "Royal Amethyst",
-		"cost": 1200.0,
-		"center": Color(0.165, 0.085, 0.225),
-		"edge": Color(0.055, 0.025, 0.085),
-		"trim": Color(0.62, 0.50, 0.30),
-	},
-	"warm_walnut": {
-		"title": "consectetur massa venenatis auctor",
-		"cost": 2000.0,
-		"center": Color(0.195, 0.135, 0.092),
-		"edge": Color(0.072, 0.048, 0.032),
-		"trim": Color(0.68, 0.56, 0.30),
-	},
-	"coso_loco": {
-		"title": "DEBUG Coso LOco",
-		"cost": 200.0,
-		"center": Color(0.563, 0.153, 0.379, 1.0),
-		"edge": Color(1.0, 1.0, 1.0, 1.0),
-		"trim": Color(0.325, 0.632, 0.455, 1.0),
-	},
-}
-
-const TABLE_THEME_ORDER: Array[String] = [
-	"cultist_teal",
-	"crimson_velvet",
-	"emerald_baize",
-	"midnight_obsidian",
-	"royal_amethyst",
-	"warm_walnut",
-	"coso_loco",
-]
-
-const HELPER_PALETTES: Dictionary = {
-	"spectral": {
-		"title": "Vestibulum vel dui",
-		"cost": 0.0,
-		"tint": Color(1.0, 1.0, 1.0),
-		"override": false,
-	},
-	"gilded": {
-		"title": "Gilded Brass",
-		"cost": 300.0,
-		"tint": Color(0.98, 0.82, 0.36),
-		"override": true,
-	},
-}
-
-const HELPER_PALETTE_ORDER: Array[String] = [
-	"spectral",
-	"gilded",
-]
+## Re-exportamos las tablas del catálogo para mantener compatibilidad con toda la UI y los tests.
+const TIERS := GameCatalog.TIERS
+const UPGRADE_DEFS := GameCatalog.UPGRADE_DEFS
+const UPGRADE_ORDER := GameCatalog.UPGRADE_ORDER
+const RESEARCH_DEFS := GameCatalog.RESEARCH_DEFS
+const RESEARCH_ORDER := GameCatalog.RESEARCH_ORDER
+const SKILL_DEFS := GameCatalog.SKILL_DEFS
+const SKILL_ORDER := GameCatalog.SKILL_ORDER
+const VOW_DEFS := GameCatalog.VOW_DEFS
+const VOW_ORDER := GameCatalog.VOW_ORDER
+const TABLE_THEMES := GameCatalog.TABLE_THEMES
+const TABLE_THEME_ORDER := GameCatalog.TABLE_THEME_ORDER
+const HELPER_PALETTES := GameCatalog.HELPER_PALETTES
+const HELPER_PALETTE_ORDER := GameCatalog.HELPER_PALETTE_ORDER
 
 
 func _ready() -> void:
@@ -578,7 +127,7 @@ func _process(delta: float) -> void:
 		active_research_elapsed = 0.0
 		completed_research[finished_id] = true
 		research_completed.emit(finished_id)
-		if finished_id == "table_ext_1" or finished_id == "table_ext_2":
+		if finished_id == GameCatalog.ResearchId.TABLE_EXT_1 or finished_id == GameCatalog.ResearchId.TABLE_EXT_2:
 			table_size_changed.emit(get_table_size_tier())
 	else:
 		research_progress_changed.emit(active_research_id, active_research_elapsed, dur)
@@ -614,10 +163,10 @@ func reset_state() -> void:
 	for sid in SKILL_DEFS.keys():
 		prestige_skills[sid] = 0
 
-	owned_table_themes = {"cultist_teal": true}
-	active_table_theme = "cultist_teal"
-	owned_helper_palettes = {"spectral": true}
-	active_helper_palette = "spectral"
+	owned_table_themes = {GameCatalog.ThemeId.CULTIST_TEAL: true}
+	active_table_theme = GameCatalog.ThemeId.CULTIST_TEAL
+	owned_helper_palettes = {GameCatalog.PaletteId.SPECTRAL: true}
+	active_helper_palette = GameCatalog.PaletteId.SPECTRAL
 
 	for id in UPGRADE_DEFS.keys():
 		upgrade_levels[id] = 0
@@ -701,8 +250,8 @@ func get_upgrade_cost(id: String) -> BigNumber:
 	var base: BigNumber = BigNumber.from_float(float(def["base_cost"]))
 	var growth: BigNumber = BigNumber.from_float(float(def["growth"])).pow_int(lvl)
 	var cost: BigNumber = base.mul(growth)
-	if id == "void_table":
-		var discount: float = pow(0.85, float(get_skill_level("void_blueprints")))
+	if id == GameCatalog.UpgradeId.HALL_TABLE:
+		var discount: float = pow(0.85, float(get_skill_level(GameCatalog.SkillId.HALL_ARCHITECTURE)))
 		cost = cost.mul_float(discount)
 	return cost.floor_bn()
 
@@ -736,7 +285,7 @@ func buy_upgrade(id: String) -> bool:
 	upgrade_levels[id] = get_upgrade_level(id) + 1
 	credits_changed.emit(credits)
 	upgrade_purchased.emit(id, upgrade_levels[id])
-	if id == "void_table" or id == "void_conductor" or id == "dimensional_stack":
+	if id == GameCatalog.UpgradeId.HALL_TABLE or id == GameCatalog.UpgradeId.GUILD_PATRONAGE or id == GameCatalog.UpgradeId.GRAND_CHAPTERS:
 		void_tables_changed.emit()
 	return true
 
@@ -781,7 +330,7 @@ func start_research(id: String) -> bool:
 
 
 func get_research_speed_multiplier() -> float:
-	return 1.0 + 0.5 * float(get_skill_level("scholarly_focus"))
+	return 1.0 + 0.5 * float(get_skill_level(GameCatalog.SkillId.SCHOLARLY_FOCUS))
 
 
 func get_active_research_duration() -> float:
@@ -791,9 +340,9 @@ func get_active_research_duration() -> float:
 
 
 func get_table_size_tier() -> int:
-	if has_research("table_ext_2"):
+	if has_research(GameCatalog.ResearchId.TABLE_EXT_2):
 		return 2
-	if has_research("table_ext_1"):
+	if has_research(GameCatalog.ResearchId.TABLE_EXT_1):
 		return 1
 	return 0
 
@@ -858,6 +407,8 @@ func buy_skill(id: String) -> bool:
 	return true
 
 
+## Ejecuta el reinicio de Prestige: otorga Epifanía, reinicia la economía/tienda/I+D
+## de la partida actual y aplica al instante las habilidades permanentes desbloqueadas.
 func perform_reincarnation() -> int:
 	if not can_reincarnate():
 		return 0
@@ -882,14 +433,14 @@ func perform_reincarnation() -> int:
 		upgrade_levels[id] = 0
 
 	# Aplica buffs permanentes de arranque si existen
-	var ent_lvl: int = get_skill_level("starting_entourage")
+	var ent_lvl: int = get_skill_level(GameCatalog.SkillId.STARTING_ENTOURAGE)
 	if ent_lvl >= 1:
-		upgrade_levels["auto_cursor"] = 1
+		upgrade_levels[GameCatalog.UpgradeId.AUTO_CURSOR] = 1
 	if ent_lvl >= 2:
-		upgrade_levels["color_sorter"] = 1
+		upgrade_levels[GameCatalog.UpgradeId.COLOR_SORTER] = 1
 	if ent_lvl >= 3:
-		upgrade_levels["piece_flipper"] = 1
-	upgrade_levels["sorting_plate"] = get_skill_level("retained_plates")
+		upgrade_levels[GameCatalog.UpgradeId.PIECE_FLIPPER] = 1
+	upgrade_levels[GameCatalog.UpgradeId.SORTING_PLATE] = get_skill_level(GameCatalog.SkillId.RETAINED_PLATES)
 	shop_unlocked = true
 
 	reincarnated.emit(reincarnation_count, gained)
@@ -978,9 +529,11 @@ func toggle_vow(vow_id: String) -> void:
 	vows_changed.emit()
 
 
+## Fija las reglas de desafío elegidas al comenzar un rompecabezas nuevo;
+## si está activa "A Mano Pura", pausa la automatización de la mesa principal.
 func begin_puzzle_vows() -> void:
 	active_puzzle_vows = selected_vows.duplicate()
-	if active_puzzle_vows.has("pure_hand"):
+	if active_puzzle_vows.has(GameCatalog.VowId.PURE_HAND):
 		set_automation_paused(true)
 	vows_changed.emit()
 
@@ -1003,9 +556,9 @@ func get_painting_seals(painting_id: String) -> int:
 # --- Math de Multiverso ---
 
 func get_face_down_ratio() -> float:
-	if is_vow_active_and_intact("shadow_spread"):
+	if is_vow_active_and_intact(GameCatalog.VowId.SHADOW_SPREAD):
 		return 1.0
-	var lvl: int = get_skill_level("upright_unbox")
+	var lvl: int = get_skill_level(GameCatalog.SkillId.UPRIGHT_UNBOX)
 	match lvl:
 		0: return 0.50 #lo normal
 		1: return 0.35
@@ -1016,14 +569,14 @@ func get_face_down_ratio() -> float:
 
 func get_gallery_credit_multiplier() -> float:
 	# Bonus credits por resolver cosas
-	var per_painting: float = 0.02 + 0.10 * float(get_skill_level("gallery_mastery"))
+	var per_painting: float = 0.02 + 0.10 * float(get_skill_level(GameCatalog.SkillId.GALLERY_MASTERY))
 	return 1.0 + per_painting * float(solved_paintings.size())
 
 
 func get_piece_credit_value() -> BigNumber:
 	var tier: Dictionary = get_tier(active_tier_index)
 	var base_val: float = 5.0 * float(tier["reward_mult"])
-	var appraisal_mult: BigNumber = BigNumber.from_float(1.45).pow_int(get_upgrade_level("art_appraisal"))
+	var appraisal_mult: BigNumber = BigNumber.from_float(1.45).pow_int(get_upgrade_level(GameCatalog.UpgradeId.ART_APPRAISAL))
 	var gallery_mult: float = get_gallery_credit_multiplier()
 	var prestige_mult: float = 1.0 + 0.50 * float(reincarnation_count)
 	return BigNumber.from_float(base_val * gallery_mult * prestige_mult).mul(appraisal_mult).floor_bn()
@@ -1042,56 +595,56 @@ func get_completion_bonus() -> BigNumber:
 ## Accuracy de la mano fantasma
 func get_cursor_base_accuracy() -> float:
 	var acc: float = 0.22
-	if has_research("border_intuition"):
+	if has_research(GameCatalog.ResearchId.BORDER_INTUITION):
 		acc += 0.10
-	if has_research("color_clustering"):
+	if has_research(GameCatalog.ResearchId.COLOR_CLUSTERING):
 		acc += 0.08
-	if has_research("shape_silhouettes"):
+	if has_research(GameCatalog.ResearchId.SHAPE_SILHOUETTES):
 		acc += 0.12
-	acc += 0.06 * float(get_upgrade_level("cursor_precision"))
+	acc += 0.06 * float(get_upgrade_level(GameCatalog.UpgradeId.CURSOR_PRECISION))
 	return clampf(acc, 0.15, 0.98)
 
 
 func get_cursor_plate_accuracy_bonus() -> float:
-	return 0.30 if has_research("precision_sorting") else 0.25
+	return 0.30 if has_research(GameCatalog.ResearchId.PRECISION_SORTING) else 0.25
 
 
 func get_agent_speed_multiplier() -> float:
-	var spd: float = pow(1.22, float(get_upgrade_level("cursor_agility")))
-	if has_research("overclocked_blink"):
+	var spd: float = pow(1.22, float(get_upgrade_level(GameCatalog.UpgradeId.CURSOR_AGILITY)))
+	if has_research(GameCatalog.ResearchId.OVERCLOCKED_BLINK):
 		spd *= 1.5
 	return spd
 
 
 func get_sorter_speed_multiplier() -> float:
 	var mult: float = get_agent_speed_multiplier()
-	if has_research("color_clustering"):
+	if has_research(GameCatalog.ResearchId.COLOR_CLUSTERING):
 		mult *= 1.25
-	if has_research("precision_sorting"):
+	if has_research(GameCatalog.ResearchId.PRECISION_SORTING):
 		mult *= 1.25
 	return mult
 
 
 func get_flipper_batch_size() -> int:
-	return 3 if has_research("batch_flipping") else 1
+	return 3 if has_research(GameCatalog.ResearchId.BATCH_FLIPPING) else 1
 
 
 func get_island_merge_bonus_rate() -> float:
-	return 0.30 if has_research("multi_link_synergy") else 0.15
+	return 0.30 if has_research(GameCatalog.ResearchId.MULTI_LINK_SYNERGY) else 0.15
 
 
 func is_teleport_mode_active() -> bool:
 	var total_agents: int = (
-		get_upgrade_level("auto_cursor")
-		+ get_upgrade_level("color_sorter")
-		+ get_upgrade_level("piece_flipper")
+		get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR)
+		+ get_upgrade_level(GameCatalog.UpgradeId.COLOR_SORTER)
+		+ get_upgrade_level(GameCatalog.UpgradeId.PIECE_FLIPPER)
 	)
-	return get_upgrade_level("cursor_agility") >= 4 or total_agents >= 10
+	return get_upgrade_level(GameCatalog.UpgradeId.CURSOR_AGILITY) >= 4 or total_agents >= 10
 
 
 func get_visible_hall_table_count() -> int:
 	# muestra hasta 8 mesas alrededor de la mesa principal
-	return mini(get_upgrade_level("void_table"), 8)
+	return mini(get_upgrade_level(GameCatalog.UpgradeId.HALL_TABLE), 8)
 
 
 func get_visible_void_table_count() -> int:
@@ -1099,10 +652,10 @@ func get_visible_void_table_count() -> int:
 
 
 func get_virtual_hall_table_count() -> BigNumber:
-	var owned: int = get_upgrade_level("void_table")
+	var owned: int = get_upgrade_level(GameCatalog.UpgradeId.HALL_TABLE)
 	if owned <= 0:
 		return BigNumber.zero()
-	var stack_mult: BigNumber = BigNumber.from_float(10.0).pow_int(get_upgrade_level("dimensional_stack"))
+	var stack_mult: BigNumber = BigNumber.from_float(10.0).pow_int(get_upgrade_level(GameCatalog.UpgradeId.GRAND_CHAPTERS))
 	return BigNumber.from_float(float(owned)).mul(stack_mult)
 
 
@@ -1117,9 +670,9 @@ func get_hall_credits_per_sec() -> BigNumber:
 		return BigNumber.zero()
 	var gallery_factor: float = float(maxi(solved_paintings.size(), 1))
 	var base_cr_per_table: float = 12.0 * (1.0 + 0.15 * gallery_factor) * (1.0 + 0.50 * float(reincarnation_count))
-	var appraisal_mult: BigNumber = BigNumber.from_float(1.45).pow_int(get_upgrade_level("art_appraisal"))
-	var cond_mult: BigNumber = BigNumber.from_float(2.2).pow_int(get_upgrade_level("void_conductor"))
-	var bp_mult: BigNumber = BigNumber.from_float(2.5).pow_int(get_skill_level("void_blueprints"))
+	var appraisal_mult: BigNumber = BigNumber.from_float(1.45).pow_int(get_upgrade_level(GameCatalog.UpgradeId.ART_APPRAISAL))
+	var cond_mult: BigNumber = BigNumber.from_float(2.2).pow_int(get_upgrade_level(GameCatalog.UpgradeId.GUILD_PATRONAGE))
+	var bp_mult: BigNumber = BigNumber.from_float(2.5).pow_int(get_skill_level(GameCatalog.SkillId.HALL_ARCHITECTURE))
 	return v_tables.mul_float(base_cr_per_table).mul(appraisal_mult).mul(cond_mult).mul(bp_mult)
 
 
@@ -1131,7 +684,8 @@ func _reset_cps_buckets() -> void:
 		_cps_bucket_times[i] = -1
 
 
-## Calcula credits por segundo
+## Devuelve el promedio móvil de créditos por segundo de los últimos segundos
+## sumado al ingreso pasivo de las mesas del Atelier escalado por `time_scale`.
 func get_credits_per_sec() -> BigNumber:
 	if _cps_buckets.size() < CPS_WINDOW_SECS:
 		_reset_cps_buckets()
@@ -1149,6 +703,8 @@ func get_credits_per_sec() -> BigNumber:
 
 # --- Mutators ---
 
+## Suma créditos al balance actual y al acumulado histórico; si provienen de
+## automatización, alimenta los buckets de Cr/s y destraba la tienda al alcanzar la primera mejora.
 func add_credits(amount: BigNumber, from_automation: bool = false) -> void:
 	if amount.is_zero():
 		return
@@ -1181,9 +737,9 @@ func set_automation_paused(paused: bool) -> void:
 	if automation_paused == paused:
 		return
 	automation_paused = paused
-	if not paused and active_puzzle_vows.has("pure_hand"):
+	if not paused and active_puzzle_vows.has(GameCatalog.VowId.PURE_HAND):
 		# evitar manipular desafíos
-		active_puzzle_vows.erase("pure_hand")
+		active_puzzle_vows.erase(GameCatalog.VowId.PURE_HAND)
 		vows_changed.emit()
 	automation_paused_changed.emit(automation_paused)
 
@@ -1225,6 +781,8 @@ func report_progress(connected: int, total_links: BigNumber) -> void:
 	puzzle_progress_changed.emit(connected, total_links)
 
 
+## Registra un rompecabezas terminado, destraba el hito de 1000 piezas para Prestige,
+## guarda los sellos de desafío en la galería y acredita el bono final.
 func mark_puzzle_completed() -> BigNumber:
 	puzzles_solved += 1
 	var tier: Dictionary = get_tier(active_tier_index)

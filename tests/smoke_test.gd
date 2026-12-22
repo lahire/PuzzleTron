@@ -1,8 +1,6 @@
 extends Node
 
-##Smoke tests
-# Con AI:
-	#Gemini hace tests para mi proyecto make no mistakes
+## Pruebas de humo (smoke tests)
 var _failures: Array[String] = []
 
 
@@ -37,7 +35,7 @@ func _test_big_number() -> void:
 	var b: BigNumber = BigNumber.from_parts(2.5, 20)
 	var sum: BigNumber = a.add(b)
 	_assert(sum.exponent == 20 and absf(sum.mantissa - 3.5) < 0.001, "BigNumber 1e20 + 2.5e20 = 3.5e20")
-	_assert(sum.format(2) == "3.50e20", "BigNumber scientific format >= 1e18")
+	_assert(sum.format(2) == "3.50e20", "BigNumber usa formato científico desde >= 1e18")
 
 
 func _test_draradech_meshes() -> void:
@@ -50,7 +48,7 @@ func _test_draradech_meshes() -> void:
 	var rows: int = 15
 	var topo: Dictionary = JigsawGenerator.generate_topology(cols, rows, img, rng)
 	var specs: Array[Dictionary] = topo["specs"]
-	_assert(specs.size() == 300, "JigsawGenerator builds 300-piece topology cleanly")
+	_assert(specs.size() == 300, "JigsawGenerator genera topología de 300 piezas correctamente")
 
 	var rim := StandardMaterial3D.new()
 	var meshes: Dictionary = JigsawMeshBuilder.build_puzzle_meshes(
@@ -62,7 +60,7 @@ func _test_draradech_meshes() -> void:
 		if m == null or m.get_surface_count() != 2:
 			all_valid = false
 			break
-		# Verify Godot 4 clockwise front-facing winding (+Y normal => (v1-v0).cross(v2-v0).y < 0)
+		# Verificar bobinado horario frontal en Godot 4 (normal +Y => (v1-v0).cross(v2-v0).y < 0)
 		var arr: Array = m.surface_get_arrays(0)
 		var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
@@ -73,14 +71,14 @@ func _test_draradech_meshes() -> void:
 		if cross_y >= 0.0:
 			all_valid = false
 			break
-	_assert(all_valid, "Draradech Cubic Bezier MeshBuilder produces valid clockwise front-facing 2-surface 3D meshes for all 300 pieces")
+	_assert(all_valid, "JigsawMeshBuilder de Bézier cúbico genera mallas 3D válidas de 2 superficies con caras frontales horarias para las 300 piezas")
 
 
 func _test_painting_library_no_repeat() -> void:
 	var lib := PaintingLibrary.new()
 	add_child(lib)
 	var count: int = lib.get_catalog_count()
-	_assert(count >= 100, "Local painting library loaded >= 100 paintings (actual: %d)" % count)
+	_assert(count >= 100, "La biblioteca local de pinturas cargó >= 100 cuadros (actual: %d)" % count)
 
 	var seen: Dictionary = {}
 	var repeated_within_10: bool = false
@@ -90,14 +88,14 @@ func _test_painting_library_no_repeat() -> void:
 		if seen.has(pid):
 			repeated_within_10 = true
 		seen[pid] = true
-	_assert(not repeated_within_10, "PaintingLibrary enforces 10-puzzle no-repeat rule")
+	_assert(not repeated_within_10, "PaintingLibrary respeta la regla de no repetir en 10 puzles")
 	lib.free()
 
 
 func _test_main_scene_full_loop() -> void:
-	_assert(SfxSynth.muted == true, "Sound is disabled by default")
+	_assert(SfxSynth.muted == true, "El sonido está desactivado por defecto")
 	var packed: PackedScene = load("res://scenes/main.tscn")
-	_assert(packed != null, "Main scene loads cleanly")
+	_assert(packed != null, "La escena principal carga correctamente")
 	if packed == null:
 		return
 	var main_inst: Node = packed.instantiate()
@@ -118,16 +116,16 @@ func _test_main_scene_full_loop() -> void:
 
 func _test_box_and_reference_overlay(board: PuzzleBoard, cam: TableCamera, hud: HUD) -> void:
 	var shop: ShopSidebar = hud.get_parent().get_node("ShopSidebar") as ShopSidebar
-	_assert(board != null and board.pieces.size() == 50, "Initial puzzle starts at 50 pieces (10x5)")
-	_assert(board.puzzle_box != null and board.puzzle_box._cover_mat.albedo_texture != null, "3D Puzzle Box displays cover artwork")
-	_assert(not GameState.shop_unlocked and not shop._panel.visible and not shop._toggle_btn.visible, "Shop hidden until first affordable item")
-	_assert(not hud._auto_row.visible, "Automation control buttons stay hidden until first automation helper is bought")
+	_assert(board != null and board.pieces.size() == 50, "El puzle inicial empieza con 50 piezas (10x5)")
+	_assert(board.puzzle_box != null and board.puzzle_box._cover_mat.albedo_texture != null, "La caja 3D del puzle muestra la ilustración de portada")
+	_assert(not GameState.shop_unlocked and not shop._panel.visible and not shop._toggle_btn.visible, "La tienda permanece oculta hasta alcanzar el primer artículo asequible")
+	_assert(not hud._auto_row.visible, "Los botones de automatización permanecen ocultos hasta comprar el primer asistente")
 
 	var box_width_tier0: float = board.puzzle_box.box_size.x
-	_assert(box_width_tier0 > 4.2 and box_width_tier0 < PuzzleBoard.TABLE_SIZE.x and board.puzzle_box.box_size.y < PuzzleBoard.TABLE_SIZE.y, "R1: PuzzleBox has enlarged footprint within table bounds")
-	_assert(board.puzzle_box.scale.is_equal_approx(Vector3.ONE), "R1: PuzzleBox scale remains Vector3.ONE")
+	_assert(box_width_tier0 > 4.2 and box_width_tier0 < PuzzleBoard.TABLE_SIZE.x and board.puzzle_box.box_size.y < PuzzleBoard.TABLE_SIZE.y, "R1: PuzzleBox tiene área ampliada dentro de los límites de la mesa")
+	_assert(board.puzzle_box.scale.is_equal_approx(Vector3.ONE), "R1: La escala de PuzzleBox se mantiene en Vector3.ONE")
 
-	_assert(not hud.is_reference_overlay_visible(), "R2: Reference overlay starts hidden")
+	_assert(not hud.is_reference_overlay_visible(), "R2: La superposición de referencia inicia oculta")
 	await get_tree().physics_frame
 	await get_tree().physics_frame
 	var box_pos_before: Vector3 = board.puzzle_box.position
@@ -141,42 +139,42 @@ func _test_box_and_reference_overlay(board: PuzzleBoard, cam: TableCamera, hud: 
 		ev.position = box_screen
 		board._unhandled_input(ev)
 
-	# First single click should NOT trigger double-click
+	# El primer clic simple NO debe activar doble clic
 	send_box_click.call(true, false)
 	send_box_click.call(false, false)
-	_assert(not hud.is_reference_overlay_visible(), "R2: Single click on PuzzleBox does not open reference overlay")
+	_assert(not hud.is_reference_overlay_visible(), "R2: Un clic simple en PuzzleBox no abre la superposición de referencia")
 
-	# Second click (double-click) opens overlay while 3D box stays stationary
+	# El segundo clic (doble clic) abre la superposición mientras la caja 3D queda fija
 	send_box_click.call(true, true)
 	send_box_click.call(false, false)
-	_assert(hud.is_reference_overlay_visible(), "R2: Double-clicking 3D PuzzleBox opens floating reference overlay")
-	_assert(hud._ref_texture_rect.texture == board.current_texture, "R2: Floating reference overlay displays current puzzle cover artwork")
-	_assert(board.puzzle_box.position.is_equal_approx(box_pos_before) and board.puzzle_box.scale.is_equal_approx(Vector3.ONE), "R2: 3D PuzzleBox remains in place and unscaled on double-click")
+	_assert(hud.is_reference_overlay_visible(), "R2: Doble clic en PuzzleBox 3D abre la superposición flotante de referencia")
+	_assert(hud._ref_texture_rect.texture == board.current_texture, "R2: La superposición flotante de referencia muestra la portada del puzle actual")
+	_assert(board.puzzle_box.position.is_equal_approx(box_pos_before) and board.puzzle_box.scale.is_equal_approx(Vector3.ONE), "R2: PuzzleBox 3D permanece en su lugar y sin escalar tras doble clic")
 
-	# Second double-click hides overlay
-	send_box_click.call(true, false)
-	send_box_click.call(false, false)
-	send_box_click.call(true, true)
-	send_box_click.call(false, false)
-	_assert(not hud.is_reference_overlay_visible(), "R2: Second double-click hides floating reference overlay")
-
-	# Close button & ESC key also hide overlay
+	# El segundo doble clic oculta la superposición
 	send_box_click.call(true, false)
 	send_box_click.call(false, false)
 	send_box_click.call(true, true)
 	send_box_click.call(false, false)
-	_assert(hud.is_reference_overlay_visible(), "R2: Overlay re-opens on double-click")
+	_assert(not hud.is_reference_overlay_visible(), "R2: El segundo doble clic oculta la superposición flotante de referencia")
+
+	# El botón de cerrar y la tecla ESC también ocultan la superposición
+	send_box_click.call(true, false)
+	send_box_click.call(false, false)
+	send_box_click.call(true, true)
+	send_box_click.call(false, false)
+	_assert(hud.is_reference_overlay_visible(), "R2: La superposición se vuelve a abrir con doble clic")
 	hud._ref_close_btn.pressed.emit()
-	_assert(not hud.is_reference_overlay_visible(), "R2: Close button hides reference overlay")
+	_assert(not hud.is_reference_overlay_visible(), "R2: El botón cerrar oculta la superposición de referencia")
 
 	hud.show_reference_overlay()
 	var esc_ev := InputEventKey.new()
 	esc_ev.keycode = KEY_ESCAPE
 	esc_ev.pressed = true
 	hud._unhandled_input(esc_ev)
-	_assert(not hud.is_reference_overlay_visible(), "R2: ESC key hides reference overlay")
+	_assert(not hud.is_reference_overlay_visible(), "R2: La tecla ESC oculta la superposición de referencia")
 
-	# R2 regression: Dragging box >24px away, returning to start pixel, and immediate OS double_click must NOT open overlay
+	# Regresión R2: Arrastrar la caja >24px, volver al píxel inicial y hacer double_click inmediato NO debe abrir la superposición
 	var send_box_motion := func(screen_pt: Vector2) -> void:
 		var mev := InputEventMouseMotion.new()
 		mev.position = screen_pt
@@ -189,40 +187,40 @@ func _test_box_and_reference_overlay(board: PuzzleBoard, cam: TableCamera, hud: 
 	send_box_click.call(false, false)
 	send_box_click.call(true, true)
 	send_box_click.call(false, false)
-	_assert(not hud.is_reference_overlay_visible(), "R2 regression: Drag-return + immediate OS double_click does not open reference overlay")
+	_assert(not hud.is_reference_overlay_visible(), "Regresión R2: Arrastrar, volver y double_click inmediato no abre la superposición de referencia")
 	send_box_click.call(true, true)
 	send_box_click.call(false, false)
-	_assert(hud.is_reference_overlay_visible(), "R2 regression: Next double-click after drag-return opens reference overlay")
+	_assert(hud.is_reference_overlay_visible(), "Regresión R2: El siguiente doble clic tras arrastrar y volver sí abre la superposición de referencia")
 	hud.hide_reference_overlay()
-	_assert(not hud.is_reference_overlay_visible(), "R2 regression: Cleanly closes reference overlay after drag-return check")
+	_assert(not hud.is_reference_overlay_visible(), "Regresión R2: Cierra limpiamente la superposición de referencia tras la prueba de arrastre")
 
 
 func _test_flip_rotation_and_snap(board: PuzzleBoard) -> void:
-	# Test bidirectional flip (human can flip face-down -> face-up AND back face-down)
+	# Probar volteo bidireccional (boca abajo -> boca arriba y vuelta a boca abajo)
 	var p0: PuzzlePiece = board.get_piece_at(0, 0)
 	p0.flip_instant_face_up()
-	_assert(not p0.is_face_down, "Piece starts face-up after flip")
+	_assert(not p0.is_face_down, "La pieza queda boca arriba tras voltearla")
 	p0.toggle_flip()
-	p0._process(0.15) # Past 0.5 midpoint
+	p0._process(0.15) # Pasado el punto medio 0.5
 	p0._process(0.15)
-	_assert(p0.is_face_down, "Human double-click toggle_flip flips loose piece back face-down")
+	_assert(p0.is_face_down, "toggle_flip por doble clic humano vuelve a poner la pieza suelta boca abajo")
 	p0.flip_instant_face_up()
 
-	# Test rotation + Auto-Aim snap: 180 deg wrong should NOT snap, 30 deg off SHOULD auto-aim snap!
+	# Probar rotación + auto-encaje: 180° mal NO encaja, 30° de desvío SÍ encaja
 	var p1: PuzzlePiece = board.get_piece_at(1, 0)
 	p1.flip_instant_face_up()
 	p0.cluster.set_rotation_around_pivot(0.0, p0.position, true)
-	p1.cluster.set_rotation_around_pivot(PI, p1.position, true) # 180 deg off
+	p1.cluster.set_rotation_around_pivot(PI, p1.position, true) # 180° de desvío
 	var expected_p1: Vector3 = p0.cluster.get_expected_world_pos_for(1, 0)
 	board.move_cluster_to_world_pos(p1.cluster, p1, expected_p1)
-	_assert(board.try_snap_cluster(p1.cluster, true) == 0, "Piece rotated 180 deg off does not falsely snap")
+	_assert(board.try_snap_cluster(p1.cluster, true) == 0, "Una pieza rotada 180° no encaja por error")
 
-	p1.cluster.set_rotation_around_pivot(deg_to_rad(30.0), p1.position, true) # Within +-50 deg auto-aim!
+	p1.cluster.set_rotation_around_pivot(deg_to_rad(30.0), p1.position, true) # Dentro del margen de auto-encaje de +-50°
 	var merges: int = board.try_snap_cluster(p1.cluster, true)
-	_assert(merges == 1 and p0.cluster == p1.cluster and board.main_blob == p0.cluster, "Auto-aim rotates & snaps within +-50 deg and establishes main_blob")
-	_assert(p0.neighbors.size() == 2 and p0.cluster.frontier_pieces.size() > 0, "Corner piece caches 2 neighbors and cluster maintains non-empty frontier_pieces")
+	_assert(merges == 1 and p0.cluster == p1.cluster and board.main_blob == p0.cluster, "Auto-encaje rota y une dentro de +-50° y establece main_blob")
+	_assert(p0.neighbors.size() == 2 and p0.cluster.frontier_pieces.size() > 0, "La pieza de esquina almacena 2 vecinos y el grupo mantiene frontier_pieces no vacío")
 
-	# Rigid cluster rotation regression: rotating a multi-piece blob must keep XZ spacing & rotation.y in exact lockstep on every frame!
+	# Regresión de rotación rígida: rotar un grupo multipieza mantiene espaciado XZ y rotation.y sincronizados cada fotograma
 	var blob_cl: PuzzleCluster = p0.cluster
 	var blob_pivot: Vector3 = blob_cl.get_center_world_pos()
 	blob_cl.rotate_by(PI * 0.5, blob_pivot, false)
@@ -238,15 +236,15 @@ func _test_flip_rotation_and_snap(board: PuzzleBoard) -> void:
 		if absf(wrapf(p1.rotation.y - (-blob_cl.rotation_rad), -PI, PI)) > 0.001:
 			rigid_ok = false
 	blob_cl.snap_rotation_to_target()
-	_assert(rigid_ok and absf(wrapf(blob_cl.rotation_rad - PI * 0.5, -PI, PI)) < 0.001, "Rigid cluster rotation keeps piece XZ spacing and rotation.y locked together on every intermediate frame")
+	_assert(rigid_ok and absf(wrapf(blob_cl.rotation_rad - PI * 0.5, -PI, PI)) < 0.001, "La rotación rígida del grupo mantiene espaciado XZ y rotation.y sincronizados en cada fotograma intermedio")
 	blob_cl.set_rotation_around_pivot(0.0, blob_cl.get_center_world_pos(), true)
 
-	# Highlight face-down & shuffle unsorted
+	# Resaltado boca abajo y mezcla de piezas sin ordenar
 	board.set_highlight_facedown(true)
-	_assert(board.is_highlight_facedown_active(), "Face-down highlight activates cleanly")
+	_assert(board.is_highlight_facedown_active(), "El resaltado de piezas boca abajo se activa correctamente")
 	board.set_highlight_facedown(false)
 	board.shuffle_unsorted_pieces()
-	_assert(p0.cluster.size() == 2, "Shuffle unsorted preserves connected main_blob intact")
+	_assert(p0.cluster.size() == 2, "Mezclar piezas sin ordenar mantiene intacto el main_blob conectado")
 
 
 func _test_box_bottom_and_plates(board: PuzzleBoard) -> void:
@@ -255,29 +253,29 @@ func _test_box_bottom_and_plates(board: PuzzleBoard) -> void:
 	var shop: ShopSidebar = main_inst.get_node("CanvasLayer/ShopSidebar") as ShopSidebar
 	var box_width_tier0: float = board.puzzle_box.box_size.x
 
-	# R3: Box Cover (PuzzleBox) is NOT a sorting plate; Empty Box Bottom (PuzzleBoxBottom) IS the free starting sorting plate!
-	_assert(GameState.get_upgrade_level("sorting_plate") == 0 and board.plates.is_empty(), "R3: Game starts with 0 purchased sorting plates")
+	# R3: La tapa (PuzzleBox) NO es bandeja; la base vacía (PuzzleBoxBottom) SÍ es la bandeja inicial gratuita
+	_assert(GameState.get_upgrade_level(GameCatalog.UpgradeId.SORTING_PLATE) == 0 and board.plates.is_empty(), "R3: El juego inicia con 0 bandejas de clasificación compradas")
 	var box_as_node: Node = board.puzzle_box
-	_assert(not (box_as_node is SortingPlate), "R3: PuzzleBox cover is NOT a SortingPlate (art stays unobstructed)")
-	_assert(board.puzzle_box_bottom != null and board.puzzle_box_bottom is SortingPlate, "R3: PuzzleBoxBottom empty box inherits SortingPlate")
-	_assert(board.puzzle_box_bottom.find_children("*", "Label3D", true, false).is_empty(), "R4: PuzzleBoxBottom has zero Label3D nodes")
-	_assert(board.find_plate_for_drop(board.puzzle_box.position) == null, "R3: Dropping onto PuzzleBox cover does NOT plate onto cover")
-	_assert(board.find_plate_for_drop(board.puzzle_box_bottom.position) == board.puzzle_box_bottom, "R3: Dropping onto PuzzleBoxBottom finds empty box as sorting plate")
+	_assert(not (box_as_node is SortingPlate), "R3: La tapa PuzzleBox NO es SortingPlate (el arte queda despejado)")
+	_assert(board.puzzle_box_bottom != null and board.puzzle_box_bottom is SortingPlate, "R3: La base vacía PuzzleBoxBottom hereda de SortingPlate")
+	_assert(board.puzzle_box_bottom.find_children("*", "Label3D", true, false).is_empty(), "R4: PuzzleBoxBottom tiene cero nodos Label3D")
+	_assert(board.find_plate_for_drop(board.puzzle_box.position) == null, "R3: Soltar sobre la tapa PuzzleBox NO coloca la pieza en la tapa")
+	_assert(board.find_plate_for_drop(board.puzzle_box_bottom.position) == board.puzzle_box_bottom, "R3: Soltar sobre PuzzleBoxBottom detecta la caja vacía como bandeja de clasificación")
 
 	var p2: PuzzlePiece = board.get_piece_at(2, 0)
 	p2.flip_instant_face_up()
-	_assert(board.find_best_plate_for_hue(p2.hue_bucket) == board.puzzle_box_bottom, "R3: Color Sorter targets empty PuzzleBoxBottom at 0 purchased plates")
+	_assert(board.find_best_plate_for_hue(p2.hue_bucket) == board.puzzle_box_bottom, "R3: El Clasificador de Color apunta a PuzzleBoxBottom vacía con 0 bandejas compradas")
 	var box_slot: Vector3 = board.puzzle_box_bottom.get_next_slot_world_pos()
 	board.puzzle_box_bottom.add_piece(p2)
 	p2.position.x = box_slot.x
 	p2.position.z = box_slot.z
 	p2.cluster.sync_origin_from_piece(p2)
-	_assert(p2.current_plate == board.puzzle_box_bottom and p2.get_plate_bonus_active() and p2.base_y > PuzzleBoxBottom.FLOOR_THICKNESS, "R3: Piece stored in PuzzleBoxBottom gets plate bonus and sits on recessed interior floor")
-	_assert(board.puzzle_box_bottom.assigned_hue_bucket == -1, "R3: PuzzleBoxBottom remains neutral catch-all hue bucket (-1)")
+	_assert(p2.current_plate == board.puzzle_box_bottom and p2.get_plate_bonus_active() and p2.base_y > PuzzleBoxBottom.FLOOR_THICKNESS, "R3: La pieza guardada en PuzzleBoxBottom recibe bono de bandeja y reposa en el fondo interior")
+	_assert(board.puzzle_box_bottom.assigned_hue_bucket == -1, "R3: PuzzleBoxBottom mantiene cubo de matiz neutro comodín (-1)")
 
 	p2.set_lifted(true)
 	p2._process(1.0)
-	_assert(p2.position.y > PuzzleBoxBottom.WALL_HEIGHT, "R3: Lifted piece in PuzzleBoxBottom clears open box walls")
+	_assert(p2.position.y > PuzzleBoxBottom.WALL_HEIGHT, "R3: La pieza elevada en PuzzleBoxBottom supera las paredes de la caja abierta")
 	p2.set_lifted(false)
 	p2._process(1.0)
 
@@ -285,12 +283,12 @@ func _test_box_bottom_and_plates(board: PuzzleBoard) -> void:
 	var box_before_drag: Vector3 = board.puzzle_box_bottom.position
 	board.puzzle_box_bottom.move_to_world_xz(box_before_drag.x + 1.5, box_before_drag.z + 1.0)
 	var box_delta: Vector3 = board.puzzle_box_bottom.position - box_before_drag
-	_assert(Vector2(p2.position.x - p2_before_drag.x, p2.position.z - p2_before_drag.z).distance_to(Vector2(box_delta.x, box_delta.z)) < 0.001, "R3: Dragging PuzzleBoxBottom moves stored pieces by exact delta")
+	_assert(Vector2(p2.position.x - p2_before_drag.x, p2.position.z - p2_before_drag.z).distance_to(Vector2(box_delta.x, box_delta.z)) < 0.001, "R3: Arrastrar PuzzleBoxBottom mueve las piezas guardadas según el delta exacto")
 
 	var frontier_match: Dictionary = board.find_frontier_match_for_cluster(board.main_blob, false, -1, null)
-	_assert(not frontier_match.is_empty() and frontier_match["piece"] == p2 and bool(frontier_match["from_plate"]), "R3: Auto-Cursor frontier match picks empty-box piece with from_plate bonus")
+	_assert(not frontier_match.is_empty() and frontier_match["piece"] == p2 and bool(frontier_match["from_plate"]), "R3: La búsqueda de frontera del Auto-Cursor elige pieza de la caja vacía con bono from_plate")
 
-	# R3 regression: Snapping neighbor onto box-bottom-stored keeper piece detaches keeper from box & preserves cluster spacing
+	# Regresión R3: Encajar un vecino en pieza guardada en la base la desprende de la caja y conserva el espaciado
 	var pa: PuzzlePiece = board.get_piece_at(0, 2)
 	var pb: PuzzlePiece = board.get_piece_at(1, 2)
 	pa.flip_instant_face_up()
@@ -305,64 +303,64 @@ func _test_box_bottom_and_plates(board: PuzzleBoard) -> void:
 	var expected_pb_pos: Vector3 = pa.cluster.get_expected_world_pos_for(1, 2)
 	board.move_cluster_to_world_pos(pb.cluster, pb, expected_pb_pos)
 	var snap_merges: int = board.try_snap_cluster(pb.cluster, true)
-	_assert(snap_merges == 1 and pa.cluster == pb.cluster and pa.cluster.size() == 2, "R3 regression: Neighbor snaps onto box-bottom-stored keeper piece")
-	_assert(pa.current_plate == null and not (pa in board.puzzle_box_bottom.stored_pieces) and pa.base_y < 0.03, "R3 regression: Absorbing keeper piece detaches from puzzle_box_bottom and drops to table base_y")
+	_assert(snap_merges == 1 and pa.cluster == pb.cluster and pa.cluster.size() == 2, "Regresión R3: Un vecino encaja sobre una pieza guardada en la base de la caja")
+	_assert(pa.current_plate == null and not (pa in board.puzzle_box_bottom.stored_pieces) and pa.base_y < 0.03, "Regresión R3: Absorber la pieza guardada la desprende de puzzle_box_bottom y la baja al base_y de la mesa")
 	var pa_before_box_move: Vector3 = pa.position
 	var pb_before_box_move: Vector3 = pb.position
 	var expected_cluster_spacing: float = Vector2(pb_before_box_move.x - pa_before_box_move.x, pb_before_box_move.z - pa_before_box_move.z).length()
 	board.puzzle_box_bottom.move_to_world_xz(board.puzzle_box_bottom.position.x + 2.0, board.puzzle_box_bottom.position.z + 1.5)
 	var actual_cluster_spacing: float = Vector2(pb.position.x - pa.position.x, pb.position.z - pa.position.z).length()
-	_assert(absf(actual_cluster_spacing - expected_cluster_spacing) < 0.001 and pa.position.distance_to(pa_before_box_move) < 0.001, "R3 regression: Moving puzzle_box_bottom preserves snapped cluster piece spacing")
+	_assert(absf(actual_cluster_spacing - expected_cluster_spacing) < 0.001 and pa.position.distance_to(pa_before_box_move) < 0.001, "Regresión R3: Mover puzzle_box_bottom conserva el espaciado de piezas en el grupo unido")
 
-	# R1 dynamic bounds clamp check & aspect-switch re-clamp
+	# Verificación de límites dinámicos R1 y reajuste al cambiar relación de aspecto
 	board.puzzle_box.move_to_world_xz(999.0, 999.0)
-	_assert(absf(board.puzzle_box.position.x) + board.puzzle_box.box_size.x * 0.5 <= PuzzleBoard.TABLE_SIZE.x * 0.5 and absf(board.puzzle_box.position.z) + board.puzzle_box.box_size.y * 0.5 <= PuzzleBoard.TABLE_SIZE.y * 0.5, "R1: PuzzleBox clamps dynamically inside 46x30 tabletop bounds")
+	_assert(absf(board.puzzle_box.position.x) + board.puzzle_box.box_size.x * 0.5 <= PuzzleBoard.TABLE_SIZE.x * 0.5 and absf(board.puzzle_box.position.z) + board.puzzle_box.box_size.y * 0.5 <= PuzzleBoard.TABLE_SIZE.y * 0.5, "R1: PuzzleBox se limita dinámicamente dentro de los bordes de mesa 46x30")
 	board.puzzle_box.update_cover(board.current_texture, 1.80, "50", "Wide Aspect")
 	board.puzzle_box.move_to_world_xz(999.0, 999.0)
 	board.puzzle_box.update_cover(board.current_texture, 0.85, "50", "Portrait Aspect")
-	_assert(absf(board.puzzle_box.position.x) + board.puzzle_box.box_size.x * 0.5 <= PuzzleBoard.TABLE_SIZE.x * 0.5 and absf(board.puzzle_box.position.z) + board.puzzle_box.box_size.y * 0.5 <= PuzzleBoard.TABLE_SIZE.y * 0.5, "R1 regression: PuzzleBox.update_cover() re-clamps strictly inside TABLE_SIZE on 1.80 -> 0.85 aspect switch")
+	_assert(absf(board.puzzle_box.position.x) + board.puzzle_box.box_size.x * 0.5 <= PuzzleBoard.TABLE_SIZE.x * 0.5 and absf(board.puzzle_box.position.z) + board.puzzle_box.box_size.y * 0.5 <= PuzzleBoard.TABLE_SIZE.y * 0.5, "Regresión R1: PuzzleBox.update_cover() reajusta límites dentro de TABLE_SIZE al cambiar aspecto 1.80 -> 0.85")
 
-	# Shop unlock + Economy pricing check (Auto-Cursor = 10 Cr first, Color Sorter = 15 Cr second)
-	_assert(absf(GameState.get_upgrade_cost("auto_cursor").to_float() - 10.0) < 0.01, "First Auto-Cursor costs 10 Cr")
-	_assert(absf(GameState.get_upgrade_cost("color_sorter").to_float() - 15.0) < 0.01, "First Color Sorter costs 15 Cr")
-	_assert(GameState.shop_unlocked and shop._panel.visible, "Shop unlocks and opens automatically at 10 Cr (after 2 snaps)")
+	# Desbloqueo de tienda y precios de economía (Auto-Cursor = 10 Cr, Color Sorter = 15 Cr)
+	_assert(absf(GameState.get_upgrade_cost(GameCatalog.UpgradeId.AUTO_CURSOR).to_float() - 10.0) < 0.01, "El primer Auto-Cursor cuesta 10 Cr")
+	_assert(absf(GameState.get_upgrade_cost(GameCatalog.UpgradeId.COLOR_SORTER).to_float() - 15.0) < 0.01, "El primer Clasificador de Color cuesta 15 Cr")
+	_assert(GameState.shop_unlocked and shop._panel.visible, "La tienda se desbloquea y abre automáticamente al llegar a 10 Cr (tras 2 encajes)")
 
-	# R4: Purchased SortingPlate has zero Label3D nodes
+	# R4: La SortingPlate comprada tiene cero nodos Label3D
 	GameState.add_credits(BigNumber.from_float(500.0))
-	_assert(GameState.buy_upgrade("sorting_plate"), "R4: Can purchase first SortingPlate")
-	_assert(board.plates.size() == 1, "R4: Purchased plate added to board.plates")
-	_assert(board.plates[0].find_children("*", "Label3D", true, false).is_empty(), "R4: SortingPlate contains zero Label3D nodes")
+	_assert(GameState.buy_upgrade(GameCatalog.UpgradeId.SORTING_PLATE), "R4: Se puede comprar la primera SortingPlate")
+	_assert(board.plates.size() == 1, "R4: La bandeja comprada se añade a board.plates")
+	_assert(board.plates[0].find_children("*", "Label3D", true, false).is_empty(), "R4: SortingPlate no contiene nodos Label3D")
 
-	# Cannot jump to tier 1 before buying license
+	# No se puede saltar al nivel 1 antes de comprar licencia
 	GameState.select_tier(1)
-	_assert(GameState.current_tier_index == 0, "Locked puzzle tiers cannot be selected for free")
+	_assert(GameState.current_tier_index == 0, "No se pueden seleccionar niveles bloqueados gratis")
 
 	GameState.add_credits(BigNumber.from_float(2000.0))
 	for _i in range(4):
-		GameState.buy_upgrade("cursor_agility")
-	_assert(GameState.is_teleport_mode_active(), "High-speed Blink-Teleport mode activates at Swift Wrist Lv. 4")
+		GameState.buy_upgrade(GameCatalog.UpgradeId.CURSOR_AGILITY)
+	_assert(GameState.is_teleport_mode_active(), "El modo de teletransporte rápido se activa en Agilidad de Cursor Nv. 4")
 
-	_assert(GameState.buy_next_tier_unlock(), "Can buy Jóvenes 100 puzzle license (600 Cr)")
-	_assert(GameState.unlocked_tier_max == 1 and GameState.current_tier_index == 1 and board.pieces.size() == 50, "Buying Folio 100 queues tier for next puzzle without interrupting current 50-piece board")
-	_assert(hud._tier_lbl.text.begins_with("Next: Jóvenes 100"), "HUD clearly shows next puzzle size is queued")
+	_assert(GameState.buy_next_tier_unlock(), "Se puede comprar la licencia del puzle Jóvenes 100 (600 Cr)")
+	_assert(GameState.unlocked_tier_max == 1 and GameState.current_tier_index == 1 and board.pieces.size() == 50, "Comprar Jóvenes 100 encola el nivel para el siguiente puzle sin interrumpir el tablero de 50 piezas")
+	_assert(hud._tier_lbl.text.begins_with("Next: Jóvenes 100"), "El HUD muestra claramente que el siguiente tamaño de puzle está en cola")
 	main_inst._start_next_painting()
-	_assert(board.pieces.size() == 100 and GameState.active_tier_index == 1, "Next puzzle launches at queued Folio 100 size (100 pieces)")
-	_assert(board.puzzle_box_bottom.stored_pieces.is_empty(), "R3: Starting a new puzzle clears stored pieces on PuzzleBoxBottom")
-	_assert(absf(board.puzzle_box.box_size.x - box_width_tier0) < 0.001, "R1: PuzzleBox width stays identical across puzzle tiers")
-	_assert(hud._ref_texture_rect.texture == board.current_texture, "R2: Reference overlay artwork updates on new puzzle/tier switch")
+	_assert(board.pieces.size() == 100 and GameState.active_tier_index == 1, "El siguiente puzle inicia con el tamaño encolado Jóvenes 100 (100 piezas)")
+	_assert(board.puzzle_box_bottom.stored_pieces.is_empty(), "R3: Iniciar un nuevo puzle vacía las piezas guardadas en PuzzleBoxBottom")
+	_assert(absf(board.puzzle_box.box_size.x - box_width_tier0) < 0.001, "R1: El ancho de PuzzleBox se mantiene idéntico entre niveles de puzle")
+	_assert(hud._ref_texture_rect.texture == board.current_texture, "R2: La ilustración de la superposición de referencia se actualiza al cambiar de puzle/nivel")
 
 
 func _test_agents_and_automation(_main_inst: Node, board: PuzzleBoard, hud: HUD, agent_mgr: AgentManager) -> void:
-	# R3 regression: find_seed_piece() prefers loose unplated pieces, and AutoCursor Strategy.ISLAND + Teleport Mode moves box-bottom seeds off puzzle_box_bottom
+	# Regresión R3: find_seed_piece() prefiere piezas sueltas fuera de bandeja y AutoCursor ISLAND + teletransporte saca semillas de puzzle_box_bottom
 	GameState.add_credits(BigNumber.from_float(5000.0))
-	_assert(GameState.buy_upgrade("auto_cursor") and GameState.buy_upgrade("auto_cursor"), "R3 regression: Can purchase 2 AutoCursors (BORDER + ISLAND)")
-	_assert(hud._auto_row.visible, "Automation control buttons appear after buying first automation helper")
+	_assert(GameState.buy_upgrade(GameCatalog.UpgradeId.AUTO_CURSOR) and GameState.buy_upgrade(GameCatalog.UpgradeId.AUTO_CURSOR), "Regresión R3: Se pueden comprar 2 AutoCursors (BORDER + ISLAND)")
+	_assert(hud._auto_row.visible, "Los botones de control de automatización aparecen tras comprar el primer asistente")
 	var island_cursor: AutoCursor = null
 	for cur in agent_mgr.cursors:
 		if cur.strategy == AutoCursor.Strategy.ISLAND:
 			island_cursor = cur
 			break
-	_assert(island_cursor != null, "R3 regression: Strategy.ISLAND AutoCursor spawned")
+	_assert(island_cursor != null, "Regresión R3: Se generó el AutoCursor con Strategy.ISLAND")
 
 	for p in board.pieces:
 		if not p.is_face_down:
@@ -381,19 +379,19 @@ func _test_agents_and_automation(_main_inst: Node, board: PuzzleBoard, hud: HUD,
 				bp.position.z = bslot.z
 				bp.cluster.sync_origin_from_piece(bp)
 
-	# Verify find_seed_piece prefers unplated loose piece when available
+	# Verificar que find_seed_piece prefiere pieza suelta fuera de bandeja cuando hay disponible
 	var loose_a: PuzzlePiece = board.get_piece_at(6, 6)
 	var loose_b: PuzzlePiece = board.get_piece_at(7, 6)
 	loose_a.flip_instant_face_up()
 	loose_b.flip_instant_face_up()
 	var picked_seed: PuzzlePiece = board.find_seed_piece(false, -1)
-	_assert(picked_seed != null and picked_seed.current_plate == null, "R3 regression: find_seed_piece() prefers loose unplated candidates over plated pieces")
+	_assert(picked_seed != null and picked_seed.current_plate == null, "Regresión R3: find_seed_piece() prefiere candidatas sueltas fuera de bandeja antes que piezas en bandeja")
 	loose_a.is_face_down = true
 	loose_a._push_state_uniform()
 	loose_b.is_face_down = true
 	loose_b._push_state_uniform()
 
-	# Now only puzzle_box_bottom-stored pieces are face-up, positioned right on ISLAND_ZONES[1]
+	# Ahora solo quedan boca arriba piezas guardadas en puzzle_box_bottom sobre ISLAND_ZONES[1]
 	island_cursor._timer = 0.0
 	for _step in range(25):
 		island_cursor._process(0.5)
@@ -409,11 +407,11 @@ func _test_agents_and_automation(_main_inst: Node, board: PuzzleBoard, hud: HUD,
 			if ip.current_plate != null:
 				island_still_on_plate = true
 				break
-	_assert(board.clusters.size() < board.pieces.size() and not multi_cluster_on_box and not island_still_on_plate, "R3 regression: AutoCursor ISLAND + Teleport Mode builds off puzzle_box_bottom with zero multi-piece clusters remaining in stored_pieces")
+	_assert(board.clusters.size() < board.pieces.size() and not multi_cluster_on_box and not island_still_on_plate, "Regresión R3: AutoCursor ISLAND + modo teletransporte construye fuera de puzzle_box_bottom sin grupos multipieza en stored_pieces")
 
-	# R3 Target-3 regressions: SHAPE, BORDER, and ISLAND (including interrupt_piece() mid-seek) with puzzle_box_bottom overlapping anchor/zone
+	# Regresiones R3: SHAPE, BORDER e ISLAND (incluyendo interrupt_piece() a mitad de búsqueda) con puzzle_box_bottom solapando ancla/zona
 	GameState.add_credits(BigNumber.from_float(50000.0))
-	_assert(GameState.buy_upgrade("auto_cursor"), "R3 regression: Can purchase 3rd AutoCursor (SHAPE)")
+	_assert(GameState.buy_upgrade(GameCatalog.UpgradeId.AUTO_CURSOR), "Regresión R3: Se puede comprar el tercer AutoCursor (SHAPE)")
 	var border_cursor: AutoCursor = null
 	var shape_cursor: AutoCursor = null
 	for cur in agent_mgr.cursors:
@@ -421,7 +419,7 @@ func _test_agents_and_automation(_main_inst: Node, board: PuzzleBoard, hud: HUD,
 			border_cursor = cur
 		elif cur.strategy == AutoCursor.Strategy.SHAPE:
 			shape_cursor = cur
-	_assert(border_cursor != null and shape_cursor != null, "R3 regression: BORDER and SHAPE AutoCursors spawned")
+	_assert(border_cursor != null and shape_cursor != null, "Regresión R3: Se generaron los AutoCursors BORDER y SHAPE")
 
 	var setup_box_only := func(box_pos: Vector3) -> void:
 		board.start_new_puzzle(board.current_image, board.cols, board.rows)
@@ -455,35 +453,35 @@ func _test_agents_and_automation(_main_inst: Node, board: PuzzleBoard, hud: HUD,
 				multi_stored += 1
 		return {"buried": buried, "multi_stored": multi_stored}
 
-	# 1) Strategy.SHAPE with puzzle_box_bottom overlapping STARTER_ANCHOR
+	# 1) Strategy.SHAPE con puzzle_box_bottom solapando STARTER_ANCHOR
 	setup_box_only.call(PuzzleBoard.STARTER_ANCHOR)
 	shape_cursor._timer = 0.0
 	for _step in range(25):
 		shape_cursor._process(0.5)
 	var shape_res: Dictionary = count_buried_in_box.call()
-	_assert(board.clusters.size() < board.pieces.size() and int(shape_res["buried"]) == 0 and int(shape_res["multi_stored"]) == 0, "R3 regression: Strategy.SHAPE + Teleport Mode offloads box seeds clear of puzzle_box_bottom (buried=0)")
+	_assert(board.clusters.size() < board.pieces.size() and int(shape_res["buried"]) == 0 and int(shape_res["multi_stored"]) == 0, "Regresión R3: Strategy.SHAPE + modo teletransporte saca semillas fuera de puzzle_box_bottom (enterradas=%d)" % int(shape_res["buried"]))
 
-	# 2) Strategy.BORDER with puzzle_box_bottom overlapping STARTER_ANCHOR
+	# 2) Strategy.BORDER con puzzle_box_bottom solapando STARTER_ANCHOR
 	setup_box_only.call(PuzzleBoard.STARTER_ANCHOR)
 	border_cursor._timer = 0.0
 	for _step in range(25):
 		border_cursor._process(0.5)
 	var border_res: Dictionary = count_buried_in_box.call()
-	_assert(board.clusters.size() < board.pieces.size() and int(border_res["buried"]) == 0 and int(border_res["multi_stored"]) == 0, "R3 regression: Strategy.BORDER + Teleport Mode seeds border off puzzle_box_bottom clear of STARTER_ANCHOR overlap (buried=0)")
+	_assert(board.clusters.size() < board.pieces.size() and int(border_res["buried"]) == 0 and int(border_res["multi_stored"]) == 0, "Regresión R3: Strategy.BORDER + modo teletransporte inicia bordes fuera de puzzle_box_bottom sin solapar STARTER_ANCHOR (enterradas=%d)" % int(border_res["buried"]))
 
-	# 3) Strategy.ISLAND + interrupt_piece() mid-seek with puzzle_box_bottom overlapping ISLAND_ZONES[zone_index]
+	# 3) Strategy.ISLAND + interrupt_piece() a mitad de búsqueda con puzzle_box_bottom solapando ISLAND_ZONES[zone_index]
 	var island_zone_pos: Vector3 = board.get_island_zone_pos(island_cursor.island_zone_index)
 	setup_box_only.call(island_zone_pos)
-	var prev_agility: int = int(GameState.upgrade_levels.get("cursor_agility", 4))
-	GameState.upgrade_levels["cursor_agility"] = 0
+	var prev_agility: int = int(GameState.upgrade_levels.get(GameCatalog.UpgradeId.CURSOR_AGILITY, 4))
+	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 0
 	island_cursor._state = AutoCursor.State.IDLE
 	island_cursor._idle_scan_cooldown = 0.0
 	island_cursor._process(0.05)
 	var seek_piece: PuzzlePiece = island_cursor._anchor_piece_in_moving
-	_assert(seek_piece != null and island_cursor.my_island_cluster != null and island_cursor._state == AutoCursor.State.SEEKING, "R3 regression: Strategy.ISLAND enters SEEKING for box-stored seed")
+	_assert(seek_piece != null and island_cursor.my_island_cluster != null and island_cursor._state == AutoCursor.State.SEEKING, "Regresión R3: Strategy.ISLAND entra en SEEKING para una semilla guardada en la caja")
 	island_cursor.interrupt_piece(seek_piece)
-	_assert(island_cursor.my_island_cluster == null, "R3 regression: interrupt_piece() mid-seek clears singleton my_island_cluster")
-	GameState.upgrade_levels["cursor_agility"] = prev_agility
+	_assert(island_cursor.my_island_cluster == null, "Regresión R3: interrupt_piece() a mitad de búsqueda limpia el singleton my_island_cluster")
+	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = prev_agility
 	island_cursor._timer = 0.0
 	for _step in range(25):
 		island_cursor._process(0.5)
@@ -494,10 +492,10 @@ func _test_agents_and_automation(_main_inst: Node, board: PuzzleBoard, hud: HUD,
 			if ip.current_plate != null:
 				island_plated_after_interrupt = true
 				break
-	_assert(board.clusters.size() < board.pieces.size() and int(island_res["buried"]) == 0 and int(island_res["multi_stored"]) == 0 and not island_plated_after_interrupt, "R3 regression: Strategy.ISLAND after interrupt_piece() builds clear of overlapping puzzle_box_bottom (buried=0)")
+	_assert(board.clusters.size() < board.pieces.size() and int(island_res["buried"]) == 0 and int(island_res["multi_stored"]) == 0 and not island_plated_after_interrupt, "Regresión R3: Strategy.ISLAND tras interrupt_piece() construye fuera de puzzle_box_bottom superpuesta (enterradas=%d)" % int(island_res["buried"]))
 
-	# Regression: Teleport ColorSorter still sorts loose pieces onto plates & AutoCursor prioritizes plated pieces over loose table pieces
-	_assert(GameState.buy_upgrade("color_sorter"), "Can purchase ColorSorter for teleport verification")
+	# Regresión: ColorSorter en teletransporte sigue ordenando piezas en bandejas y AutoCursor prioriza piezas en bandeja
+	_assert(GameState.buy_upgrade(GameCatalog.UpgradeId.COLOR_SORTER), "Se puede comprar ColorSorter para verificar teletransporte")
 	var sorter: ColorSorter = agent_mgr.sorters[0]
 	board.start_new_puzzle(board.current_image, 10, 5)
 	for cur in agent_mgr.cursors:
@@ -507,66 +505,66 @@ func _test_agents_and_automation(_main_inst: Node, board: PuzzleBoard, hud: HUD,
 	sorter._timer = 0.0
 	for _s in range(5):
 		sorter._process(0.5)
-	_assert(board.puzzle_box_bottom.stored_pieces.size() > plated_before or board.plates[0].stored_pieces.size() > 0, "Teleport ColorSorter actively moves face-up pieces onto plates")
+	_assert(board.puzzle_box_bottom.stored_pieces.size() > plated_before or board.plates[0].stored_pieces.size() > 0, "ColorSorter en teletransporte mueve activamente piezas boca arriba a las bandejas")
 
-	# Regression: Stop Automation & Stop on 1 Left toggles
+	# Regresión: Pausar automatización y detener al faltar 1 pieza
 	GameState.set_automation_paused(true)
 	var before_paused_clusters: int = board.clusters.size()
 	border_cursor._timer = 0.0
 	border_cursor._process(1.0)
-	_assert(board.clusters.size() == before_paused_clusters, "Stop Automation prevents AutoCursor from making moves")
+	_assert(board.clusters.size() == before_paused_clusters, "Pausar automatización impide que AutoCursor realice movimientos")
 	GameState.set_automation_paused(false)
 
-	# Build down to 2 clusters (1 link left) and verify Stop on 1 Left halts AutoCursor before finishing!
+	# Unir hasta 2 grupos (falta 1 enlace) y verificar que detener en 1 restante frena a AutoCursor
 	for p in board.pieces:
 		p.flip_instant_face_up()
 	var anchor_p: PuzzlePiece = board.get_piece_at(0, 0)
-	anchor_p.cluster.set_rotation_around_pivot(PI * 0.5, anchor_p.position, true) # Start vertical (90 deg)
+	anchor_p.cluster.set_rotation_around_pivot(PI * 0.5, anchor_p.position, true) # Iniciar vertical (90°)
 	while board.clusters.size() > 2:
 		var other_cl: PuzzleCluster = board.clusters[1] if board.clusters[0] == anchor_p.cluster else board.clusters[0]
 		board.merge_clusters(anchor_p.cluster, other_cl, anchor_p.position, true)
-	_assert(board.clusters.size() == 2, "Reduced board to 2 clusters (1 piece left)")
+	_assert(board.clusters.size() == 2, "Tablero reducido a 2 grupos (queda 1 pieza)")
 	GameState.set_stop_at_one_left(true)
 	border_cursor._timer = 0.0
 	for _k in range(5):
 		border_cursor._process(0.5)
-	_assert(board.clusters.size() == 2, "Stop on 1 Left halts AutoCursor with 1 piece remaining")
+	_assert(board.clusters.size() == 2, "Detener al quedar 1 detiene a AutoCursor cuando falta 1 pieza")
 	GameState.set_stop_at_one_left(false)
 
-	# Complete the final piece and verify completed puzzle auto-aligns upright (0 deg) even though it was vertical!
+	# Completar la última pieza y verificar que el puzle se alinea verticalmente (0°) aunque estuviera a 90°
 	var final_cl: PuzzleCluster = board.clusters[1] if board.clusters[0] == anchor_p.cluster else board.clusters[0]
 	var completed_cl: PuzzleCluster = board.merge_clusters(anchor_p.cluster, final_cl, anchor_p.position, true)
-	_assert(absf(completed_cl.rotation_rad) < 0.001, "Completed puzzle auto-aligns upright (0 deg) to the screen")
-	_assert(hud._progress_lbl.text.contains("% Complete"), "HUD displays '% Complete' instead of Links")
+	_assert(absf(completed_cl.rotation_rad) < 0.001, "El puzle completado se autoalinea derecho (0°) hacia la pantalla")
+	_assert(hud._progress_lbl.text.contains("% Complete"), "El HUD muestra '% Complete' en lugar de enlaces")
 
 
 func _test_gallery_and_1000_board(main_inst: Node, board: PuzzleBoard) -> void:
-	# Gallery check: solving unlocks current painting; replaying from Gallery enters Manual Mode and loads that painting
+	# Verificación de galería: resolver desbloquea el cuadro actual; rejugar desde Galería activa modo manual y carga el cuadro
 	var solved_pid: String = GameState.current_painting_id
-	_assert(not solved_pid.is_empty() and GameState.is_painting_solved(solved_pid), "Solving a puzzle unlocks it in the Gallery")
+	_assert(not solved_pid.is_empty() and GameState.is_painting_solved(solved_pid), "Resolver un puzle lo desbloquea en la Galería")
 	var gallery: GalleryModal = main_inst.get_node("CanvasLayer/GalleryModal") as GalleryModal
-	_assert(gallery != null and not gallery.is_open(), "GalleryModal mounts cleanly and starts closed")
+	_assert(gallery != null and not gallery.is_open(), "GalleryModal se monta correctamente e inicia cerrado")
 	gallery.open_gallery()
-	_assert(gallery.is_open() and gallery._grid.get_child_count() >= 100, "GalleryModal lists unlocked + hidden catalog cards")
+	_assert(gallery.is_open() and gallery._grid.get_child_count() >= 100, "GalleryModal lista tarjetas desbloqueadas y ocultas del catálogo")
 	GameState.set_automation_paused(false)
 	gallery.replay_painting_requested.emit(solved_pid)
-	_assert(GameState.automation_paused and GameState.current_painting_id == solved_pid, "Replaying from Gallery switches to Manual Mode and loads selected painting")
+	_assert(GameState.automation_paused and GameState.current_painting_id == solved_pid, "Rejugar desde la Galería cambia a Modo Manual y carga el cuadro seleccionado")
 	gallery.close_gallery()
 
-	# Player-anchored main blob check: once player touches main_blob, center magnet stops pulling it!
+	# Anclaje del jugador: al tocar main_blob, el imán central deja de atraerlo
 	GameState.set_automation_paused(false)
 	var pa_m: PuzzlePiece = board.get_piece_at(0, 0)
 	var pb_m: PuzzlePiece = board.get_piece_at(1, 0)
 	pa_m.flip_instant_face_up()
 	pb_m.flip_instant_face_up()
 	board.merge_clusters(pa_m.cluster, pb_m.cluster, pa_m.position, true)
-	_assert(board.main_blob_player_anchored, "Player snapping into main_blob anchors it to player's chosen spot")
+	_assert(board.main_blob_player_anchored, "Cuando el jugador encaja en main_blob queda anclado en su posición elegida")
 	board.main_blob.translate_xz(Vector3(8.0 - board.main_blob.get_center_world_pos().x, 0.0, 5.0 - board.main_blob.get_center_world_pos().z))
 	var anchored_pos: Vector3 = board.main_blob.get_center_world_pos()
 	board._process(0.5)
-	_assert(board.main_blob.get_center_world_pos().distance_to(anchored_pos) < 0.001, "Center magnet does not pull player-anchored main_blob back to middle")
+	_assert(board.main_blob.get_center_world_pos().distance_to(anchored_pos) < 0.001, "El imán central no devuelve main_blob anclado por el jugador hacia el centro")
 
-	# Regression: 1000-piece puzzle (40x25) uses separate front/back materials and spawns ~50/50 face-up vs face-down
+	# Regresión: puzle de 1000 piezas (40x25) usa materiales frontal/trasero separados y reparte ~50/50 boca arriba/abajo
 	board.start_new_puzzle(board.current_image, 40, 25)
 	var fd_1k: int = board.get_face_down_count()
 	var front_mat_count: int = 0
@@ -577,19 +575,19 @@ func _test_gallery_and_1000_board(main_inst: Node, board: PuzzleBoard) -> void:
 			front_mat_count += 1
 		elif mat == board._shared_back_mat:
 			back_mat_count += 1
-	_assert(board.pieces.size() == 1000 and fd_1k > 350 and fd_1k < 650 and front_mat_count == (1000 - fd_1k) and back_mat_count == fd_1k, "1000-piece puzzle spawns ~50/50 face-up/face-down with exact front/back materials (face-down: %d)" % fd_1k)
+	_assert(board.pieces.size() == 1000 and fd_1k > 350 and fd_1k < 650 and front_mat_count == (1000 - fd_1k) and back_mat_count == fd_1k, "El puzle de 1000 piezas reparte ~50/50 boca arriba/abajo con materiales exactos (boca abajo: %d)" % fd_1k)
 
 
 func _test_table_clamping_sorter_and_vows(main_inst: Node, board: PuzzleBoard, hud: HUD, agent_mgr: AgentManager) -> void:
-	# --- PHASE 2 & HOMO LUDENS REDESIGN VERIFICATION ---
+	# --- VERIFICACIÓN FASE 2 Y REDISEÑO HOMO LUDENS ---
 	var hall_mgr: HallManager = main_inst.get_node("HallManager") as HallManager
-	_assert(hall_mgr != null, "Redesign: HallManager mounted in Main scene")
+	_assert(hall_mgr != null, "Rediseño: HallManager montado en la escena principal")
 
-	# 0. Crafted 3D Table Legs & Strict Tabletop Clamping (fixes pieces/flippers spilling off 36x24 edge)
+	# 0. Patas 3D de mesa y sujeción estricta al tablero (evita piezas o volteadores fuera de 36x24)
 	GameState.reset_state()
 	board.apply_table_size()
 	agent_mgr.sync_agents()
-	_assert(board.table_furniture != null and board.table_furniture.legs.size() == 4, "Redesign: Table #1 has real crafted 3D wooden table furniture with 4 legs")
+	_assert(board.table_furniture != null and board.table_furniture.legs.size() == 4, "Rediseño: La Mesa #1 tiene mobiliario de madera 3D real con 4 patas")
 
 	board.start_new_puzzle(board.current_image, 10, 5)
 	var half_t0: Vector2 = GameState.get_table_dimensions() * 0.5
@@ -598,24 +596,24 @@ func _test_table_clamping_sorter_and_vows(main_inst: Node, board: PuzzleBoard, h
 		if absf(p.position.x) > half_t0.x - 0.5 or absf(p.position.z) > half_t0.y - 0.5:
 			all_pieces_on_table = false
 			break
-	_assert(all_pieces_on_table, "Redesign: All dispersed pieces spawn strictly inside 36x24 tabletop rails")
+	_assert(all_pieces_on_table, "Rediseño: Todas las piezas dispersadas aparecen estrictamente dentro de los bordes de la mesa 36x24")
 
 	GameState.add_credits(BigNumber.from_float(500000.0))
 	for _fi in range(12):
-		GameState.buy_upgrade("piece_flipper")
+		GameState.buy_upgrade(GameCatalog.UpgradeId.PIECE_FLIPPER)
 	var all_flippers_on_table: bool = (agent_mgr.flippers.size() == 12)
 	for fl in agent_mgr.flippers:
 		if absf(fl.position.x) > half_t0.x - 0.5 or absf(fl.position.z) > half_t0.y - 0.5:
 			all_flippers_on_table = false
 			break
-	_assert(all_flippers_on_table, "Redesign: All 12 PieceFlippers wrap neatly inside 36x24 tabletop bounds (zero void spill)")
+	_assert(all_flippers_on_table, "Rediseño: Los 12 PieceFlippers se distribuyen dentro de la mesa 36x24 (sin caer al vacío)")
 
-	# 0a-2. ColorSorter Teleport void-fling regression & Adaptive 6-Plate distribution on muted sepia painting!
+	# 0a-2. Regresión de ColorSorter en teletransporte y distribución adaptativa en 6 bandejas sobre cuadro sepia
 	for _pi in range(6):
-		GameState.buy_upgrade("sorting_plate")
-	GameState.buy_upgrade("color_sorter")
+		GameState.buy_upgrade(GameCatalog.UpgradeId.SORTING_PLATE)
+	GameState.buy_upgrade(GameCatalog.UpgradeId.COLOR_SORTER)
 	for _ai in range(4):
-		GameState.buy_upgrade("cursor_agility")
+		GameState.buy_upgrade(GameCatalog.UpgradeId.CURSOR_AGILITY)
 	var sepia_img := Image.create(60, 45, false, Image.FORMAT_RGBA8)
 	for sy in range(45):
 		for sx in range(60):
@@ -645,102 +643,102 @@ func _test_table_clamping_sorter_and_vows(main_inst: Node, board: PuzzleBoard, h
 	for pl in board.plates:
 		if pl.stored_pieces.size() > 0:
 			used_purchased_plates += 1
-	_assert(escaped_count == 0 and off_plate_stored == 0, "Regression: Teleport ColorSorter keeps all sorted pieces strictly inside 36x24 table and inside their Sorting Plate (escaped=%d, off_plate=%d)" % [escaped_count, off_plate_stored])
-	_assert(used_purchased_plates == 6 and unaligned_plated == 0, "Rework: Adaptive palette clustering + ColorSorter fills ALL 6 purchased Sorting Plates upright even on a sepia painting (used=%d/6)" % used_purchased_plates)
+	_assert(escaped_count == 0 and off_plate_stored == 0, "Regresión: ColorSorter en teletransporte mantiene todas las piezas ordenadas dentro de la mesa 36x24 y dentro de su bandeja (escapadas=%d, fuera=%d)" % [escaped_count, off_plate_stored])
+	_assert(used_purchased_plates == 6 and unaligned_plated == 0, "Mejora: Agrupación adaptativa de paleta + ColorSorter llena LAS 6 bandejas compradas derechas incluso en un cuadro sepia (usadas=%d/6)" % used_purchased_plates)
 
-	# 0b. Human-only floating +Cr popups & rolling Cr/s readout
+	# 0b. Textos flotantes +Cr solo para humanos y lectura continua de Cr/s
 	for ch in hud._popup_layer.get_children():
 		ch.free()
 	board.connection_made_at.emit(Vector3.ZERO, BigNumber.from_float(50.0), false)
-	_assert(hud._popup_layer.get_child_count() == 0, "Redesign: Automation piece snap spawns ZERO floating +Cr popups")
+	_assert(hud._popup_layer.get_child_count() == 0, "Rediseño: El encaje automático genera CERO popups flotantes de +Cr")
 	board.connection_made_at.emit(Vector3.ZERO, BigNumber.from_float(50.0), true)
-	_assert(hud._popup_layer.get_child_count() == 1, "Redesign: Human piece snap spawns floating +Cr popup")
+	_assert(hud._popup_layer.get_child_count() == 1, "Rediseño: El encaje humano genera un popup flotante de +Cr")
 	GameState.add_credits(BigNumber.from_float(250.0), true)
-	_assert(GameState.get_credits_per_sec().to_float() > 0.0, "Redesign: Rolling Cr/s tracker reports automated income cleanly")
+	_assert(GameState.get_credits_per_sec().to_float() > 0.0, "Rediseño: El rastreador de Cr/s reporta correctamente los ingresos automatizados")
 
-	# 0c. Homo Ludens Play-Vows (Blind Canvas, Pure Hand, Shadowed Spread) & Gallery Master-Piece Seals
-	GameState.toggle_vow("blind_canvas")
-	GameState.toggle_vow("pure_hand")
-	GameState.toggle_vow("shadow_spread")
+	# 0c. Votos Homo Ludens (Lienzo Ciego, Mano Pura, Manto Sombrío) y Sellos de Obra Maestra en Galería
+	GameState.toggle_vow(GameCatalog.VowId.BLIND_CANVAS)
+	GameState.toggle_vow(GameCatalog.VowId.PURE_HAND)
+	GameState.toggle_vow(GameCatalog.VowId.SHADOW_SPREAD)
 	GameState.set_painting_info("Vow Test Painting", "Vermeer", "Archive", "vow_test_painting")
 	main_inst._build_board_for_current_tier(board.current_image)
-	_assert(board.puzzle_box.is_blind_shrouded(), "Homo Ludens: Blind Canvas vow shrouds 3D box lid artwork")
+	_assert(board.puzzle_box.is_blind_shrouded(), "Homo Ludens: El voto Lienzo Ciego cubre la ilustración de la tapa 3D")
 	hud.show_reference_overlay()
-	_assert(not hud.is_reference_overlay_visible(), "Homo Ludens: Blind Canvas vow blocks floating reference preview")
-	_assert(GameState.automation_paused and GameState.is_vow_active_and_intact("pure_hand"), "Homo Ludens: Pure Hand vow pauses automation on Table #1")
-	_assert(board.get_face_down_count() == board.pieces.size(), "Homo Ludens: Shadowed Spread vow deals 100% of pieces face-down")
+	_assert(not hud.is_reference_overlay_visible(), "Homo Ludens: El voto Lienzo Ciego bloquea la vista previa flotante de referencia")
+	_assert(GameState.automation_paused and GameState.is_vow_active_and_intact(GameCatalog.VowId.PURE_HAND), "Homo Ludens: El voto Mano Pura pausa la automatización en la Mesa #1")
+	_assert(board.get_face_down_count() == board.pieces.size(), "Homo Ludens: El voto Manto Sombrío reparte el 100% de las piezas boca abajo")
 
-	# Re-enabling automation mid-puzzle forfeits Pure Hand cleanly while keeping Blind Canvas & Shadowed Spread intact
+	# Reactivar automatización a mitad del puzle rompe Mano Pura conservando Lienzo Ciego y Manto Sombrío intactos
 	GameState.set_automation_paused(false)
-	_assert(not GameState.is_vow_active_and_intact("pure_hand") and GameState.get_intact_vow_count() == 2, "Homo Ludens: Re-enabling helpers mid-canvas breaks Pure Hand vow cleanly")
+	_assert(not GameState.is_vow_active_and_intact(GameCatalog.VowId.PURE_HAND) and GameState.get_intact_vow_count() == 2, "Homo Ludens: Reactivar asistentes a mitad del lienzo rompe el voto Mano Pura limpiamente")
 	GameState.mark_puzzle_completed()
-	_assert(GameState.get_painting_seals("vow_test_painting") == 2 and GameState.get_masterpiece_seal_count() >= 1, "Homo Ludens: Completing under intact vows stamps permanent Gallery Master-Piece Seals")
-	# Clear selected vows for subsequent checks
-	GameState.toggle_vow("blind_canvas")
-	GameState.toggle_vow("pure_hand")
-	GameState.toggle_vow("shadow_spread")
+	_assert(GameState.get_painting_seals("vow_test_painting") == 2 and GameState.get_masterpiece_seal_count() >= 1, "Homo Ludens: Completar con votos intactos estampa Sellos de Obra Maestra permanentes en la Galería")
+	# Limpiar votos seleccionados para las pruebas siguientes
+	GameState.toggle_vow(GameCatalog.VowId.BLIND_CANVAS)
+	GameState.toggle_vow(GameCatalog.VowId.PURE_HAND)
+	GameState.toggle_vow(GameCatalog.VowId.SHADOW_SPREAD)
 
 
 func _test_research_cosmetics_potlatch_and_hall(main_inst: Node, board: PuzzleBoard, hud: HUD, agent_mgr: AgentManager) -> void:
 	var hall_mgr: HallManager = main_inst.get_node("HallManager") as HallManager
 
-	# 1. Dumb-to-smart accuracy curve & Timed Research (including Larger Table I/II & Batch Flipping)
+	# 1. Curva de precisión inicial e Investigación cronometrada (incluyendo Mesa Grande I/II y Volteo en Lote)
 	GameState.reset_state()
 	board.apply_table_size()
-	_assert(absf(GameState.get_cursor_base_accuracy() - 0.22) < 0.001, "Phase 2: Auto-Cursors start clumsy at 22% base accuracy")
-	_assert(GameState.get_table_dimensions().is_equal_approx(Vector2(36.0, 24.0)), "Phase 2: Starting table size is 36x24 before Larger Table research")
+	_assert(absf(GameState.get_cursor_base_accuracy() - 0.22) < 0.001, "Fase 2: Los Auto-Cursores inician torpes con 22% de precisión base")
+	_assert(GameState.get_table_dimensions().is_equal_approx(Vector2(36.0, 24.0)), "Fase 2: El tamaño inicial de mesa es 36x24 antes de investigar Mesa Grande")
 	GameState.add_credits(BigNumber.from_float(50000.0))
 
-	_assert(GameState.start_research("border_intuition"), "Phase 2: Can start Border Intuition timed research")
+	_assert(GameState.start_research(GameCatalog.ResearchId.BORDER_INTUITION), "Fase 2: Se puede iniciar la investigación cronometrada Intuición de Bordes")
 	GameState._process(20.0)
-	_assert(GameState.has_research("border_intuition") and absf(GameState.get_cursor_base_accuracy() - 0.32) < 0.001, "Phase 2: Completing Border Intuition raises accuracy to 32%")
+	_assert(GameState.has_research(GameCatalog.ResearchId.BORDER_INTUITION) and absf(GameState.get_cursor_base_accuracy() - 0.32) < 0.001, "Fase 2: Completar Intuición de Bordes sube la precisión al 32%")
 
-	_assert(GameState.start_research("table_ext_1"), "Phase 2: Can start Larger Table I research")
+	_assert(GameState.start_research(GameCatalog.ResearchId.TABLE_EXT_1), "Fase 2: Se puede iniciar la investigación Mesa Grande I")
 	GameState._process(25.0)
-	_assert(GameState.has_research("table_ext_1") and GameState.get_table_dimensions().is_equal_approx(Vector2(46.0, 30.0)), "Phase 2: Larger Table I expands table to 46x30")
-	_assert((board._table_mesh.mesh as PlaneMesh).size.is_equal_approx(Vector2(46.0, 30.0)), "Phase 2: 3D FeltTable PlaneMesh resizes dynamically to 46x30")
+	_assert(GameState.has_research(GameCatalog.ResearchId.TABLE_EXT_1) and GameState.get_table_dimensions().is_equal_approx(Vector2(46.0, 30.0)), "Fase 2: Mesa Grande I amplía la mesa a 46x30")
+	_assert((board._table_mesh.mesh as PlaneMesh).size.is_equal_approx(Vector2(46.0, 30.0)), "Fase 2: La malla PlaneMesh 3D de FeltTable se redimensiona dinámicamente a 46x30")
 
-	_assert(GameState.start_research("table_ext_2"), "Phase 2: Can start Larger Table II research")
+	_assert(GameState.start_research(GameCatalog.ResearchId.TABLE_EXT_2), "Fase 2: Se puede iniciar la investigación Mesa Grande II")
 	GameState._process(55.0)
-	_assert(GameState.get_table_dimensions().is_equal_approx(Vector2(58.0, 38.0)), "Phase 2: Larger Table II expands table to 58x38")
+	_assert(GameState.get_table_dimensions().is_equal_approx(Vector2(58.0, 38.0)), "Fase 2: Mesa Grande II amplía la mesa a 58x38")
 
-	_assert(GameState.start_research("batch_flipping"), "Phase 2: Can start Batch Flipping research")
+	_assert(GameState.start_research(GameCatalog.ResearchId.BATCH_FLIPPING), "Fase 2: Se puede iniciar la investigación Volteo en Lote")
 	GameState._process(40.0)
-	_assert(GameState.get_flipper_batch_size() == 3, "Phase 2: Batch Flipping increases PieceFlipper batch size to 3")
+	_assert(GameState.get_flipper_batch_size() == 3, "Fase 2: Volteo en Lote aumenta a 3 el lote de PieceFlipper")
 
-	# 2. Cosmetics (Table Felt Theme + Helper Aura Palette)
-	_assert(GameState.buy_or_equip_table_theme("crimson_velvet") and GameState.active_table_theme == "crimson_velvet", "Phase 2: Can buy & equip Crimson Velvet table theme")
+	# 2. Cosméticos (Tema del tapete + Paleta de aura de asistentes)
+	_assert(GameState.buy_or_equip_table_theme(GameCatalog.ThemeId.CRIMSON_VELVET) and GameState.active_table_theme == GameCatalog.ThemeId.CRIMSON_VELVET, "Fase 2: Se puede comprar y equipar el tema de mesa Terciopelo Carmesí")
 	var shader_center: Color = board._table_mat.get_shader_parameter("center_color")
-	_assert(shader_center.is_equal_approx(GameState.TABLE_THEMES["crimson_velvet"]["center"]), "Phase 2: Table shader updates immediately on cosmetic equip")
-	_assert(GameState.buy_or_equip_helper_palette("gilded") and GameState.active_helper_palette == "gilded", "Phase 2: Can buy & equip Gilded Brass helper palette")
+	_assert(shader_center.is_equal_approx(GameState.TABLE_THEMES[GameCatalog.ThemeId.CRIMSON_VELVET]["center"]), "Fase 2: El shader de la mesa se actualiza inmediatamente al equipar cosmético")
+	_assert(GameState.buy_or_equip_helper_palette(GameCatalog.PaletteId.GILDED) and GameState.active_helper_palette == GameCatalog.PaletteId.GILDED, "Fase 2: Se puede comprar y equipar la paleta de asistentes Latón Dorado")
 
-	# 3. Grand Potlatch (Hard-Reset Reincarnation) & Permanent Skill Tree
+	# 3. Gran Potlatch (Reencarnación con reinicio duro) y Árbol de habilidades permanente
 	GameState.solved_paintings["test_masterpiece"] = {"solve_count": 1, "best_pieces": 1000, "masterpiece_seals": 3}
-	GameState.active_tier_index = 5 # Grand 1000
+	GameState.active_tier_index = 5 # Gran 1000
 	GameState.unlocked_tier_max = 5
 	GameState.add_credits(BigNumber.from_float(5000000.0))
 	GameState.mark_puzzle_completed()
-	_assert(GameState.has_conquered_1000 and GameState.can_reincarnate(), "Phase 2: Conquering 1,000-piece puzzle unlocks Grand Potlatch")
+	_assert(GameState.has_conquered_1000 and GameState.can_reincarnate(), "Fase 2: Conquistar el puzle de 1000 piezas desbloquea el Gran Potlatch")
 	var ep_gained: int = GameState.perform_reincarnation()
-	_assert(ep_gained >= 5 and GameState.reincarnation_count == 1 and GameState.epiphany == ep_gained, "Phase 2: Grand Potlatch awards Epiphany and increments count (%d Ep)" % ep_gained)
-	_assert(GameState.credits.is_zero() and GameState.completed_research.is_empty() and GameState.unlocked_tier_max == 0, "Phase 2: Grand Potlatch hard-resets Credits, Research & tier licenses")
-	_assert(GameState.is_painting_solved("test_masterpiece") and GameState.get_painting_seals("test_masterpiece") == 3 and GameState.active_table_theme == "crimson_velvet" and GameState.active_helper_palette == "gilded", "Phase 2: Gallery unlocks, Master-Piece Seals, and Cosmetics persist across Potlatch")
-	_assert(GameState.is_void_era_unlocked() and GameState.get_max_playable_tier_index() == 9, "Phase 2: First Potlatch unlocks Act II Grand Editions up to 1e20")
+	_assert(ep_gained >= 5 and GameState.reincarnation_count == 1 and GameState.epiphany == ep_gained, "Fase 2: El Gran Potlatch otorga Epifanía e incrementa el contador (%d Ep)" % ep_gained)
+	_assert(GameState.credits.is_zero() and GameState.completed_research.is_empty() and GameState.unlocked_tier_max == 0, "Fase 2: El Gran Potlatch reinicia Créditos, Investigación y licencias de nivel")
+	_assert(GameState.is_painting_solved("test_masterpiece") and GameState.get_painting_seals("test_masterpiece") == 3 and GameState.active_table_theme == GameCatalog.ThemeId.CRIMSON_VELVET and GameState.active_helper_palette == GameCatalog.PaletteId.GILDED, "Fase 2: Desbloqueos de Galería, Sellos de Obra Maestra y Cosméticos persisten tras el Potlatch")
+	_assert(GameState.is_void_era_unlocked() and GameState.get_max_playable_tier_index() == 9, "Fase 2: El primer Potlatch desbloquea el Acto II Grandes Ediciones hasta 1e20")
 
-	# Buy permanent Prestige Skills & verify second Potlatch spawns free Starting Entourage + Retained Trays!
+	# Comprar habilidades permanentes de Prestigio y verificar que el segundo Potlatch genera Séquito Inicial y Bandejas Retenidas
 	GameState.epiphany = 50
-	_assert(GameState.buy_skill("starting_entourage") and GameState.buy_skill("retained_plates") and GameState.buy_skill("upright_unbox"), "Phase 2: Can purchase permanent Epiphany skills")
-	_assert(absf(GameState.get_face_down_ratio() - 0.35) < 0.001, "Phase 2: Upright Unbox Lv1 lowers face-down ratio from 50% to 35%")
+	_assert(GameState.buy_skill(GameCatalog.SkillId.STARTING_ENTOURAGE) and GameState.buy_skill(GameCatalog.SkillId.RETAINED_PLATES) and GameState.buy_skill(GameCatalog.SkillId.UPRIGHT_UNBOX), "Fase 2: Se pueden comprar habilidades permanentes de Epifanía")
+	_assert(absf(GameState.get_face_down_ratio() - 0.35) < 0.001, "Fase 2: Desempaque Derecho Nv1 reduce la proporción boca abajo del 50% al 35%")
 	GameState.add_credits(BigNumber.from_float(1000000.0))
 	GameState.perform_reincarnation()
-	_assert(GameState.get_upgrade_level("auto_cursor") == 1 and GameState.get_upgrade_level("sorting_plate") == 1, "Phase 2: Starting Entourage & Retained Trays apply immediately after Potlatch")
-	_assert(agent_mgr.cursors.size() == 1 and board.plates.size() == 1, "Phase 2: 3D scene spawns free Starting Entourage cursor and Retained Tray")
+	_assert(GameState.get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR) == 1 and GameState.get_upgrade_level(GameCatalog.UpgradeId.SORTING_PLATE) == 1, "Fase 2: Séquito Inicial y Bandejas Retenidas se aplican inmediatamente tras el Potlatch")
+	_assert(agent_mgr.cursors.size() == 1 and board.plates.size() == 1, "Fase 2: La escena 3D genera el cursor gratuito de Séquito Inicial y la Bandeja Retenida")
 
-	# 4. Play-Community Hall Tables (full-sized wooden tables with 4 legs, distinct Gallery paintings, passive Cr/s)
+	# 4. Mesas de Salón de la comunidad (mesas de madera tamaño completo con 4 patas, cuadros distintos y Cr/s pasivos)
 	GameState.add_credits(BigNumber.from_parts(1.0, 22))
 	for _vt_i in range(15):
-		GameState.buy_upgrade("void_table")
-	_assert(GameState.get_upgrade_level("void_table") == 15 and hall_mgr.hall_tables.size() == 8, "Redesign: Buying 15 Hall Tables caps visible 3D full-sized tables at 8")
+		GameState.buy_upgrade(GameCatalog.UpgradeId.HALL_TABLE)
+	_assert(GameState.get_upgrade_level(GameCatalog.UpgradeId.HALL_TABLE) == 15 and hall_mgr.hall_tables.size() == 8, "Rediseño: Comprar 15 Mesas de Salón limita las mesas 3D visibles a 8")
 	var hall_furniture_ok: bool = true
 	var hall_distinct_ok: bool = true
 	for ht in hall_mgr.hall_tables:
@@ -748,29 +746,29 @@ func _test_research_cosmetics_potlatch_and_hall(main_inst: Node, board: PuzzleBo
 			hall_furniture_ok = false
 		if not GameState.current_painting_id.is_empty() and ht.assigned_painting_id == GameState.current_painting_id:
 			hall_distinct_ok = false
-	_assert(hall_furniture_ok, "Redesign: Every Hall Table is full-sized crafted wooden furniture with 4 legs")
-	_assert(hall_distinct_ok, "Redesign: Hall Tables display different paintings from Table #1")
+	_assert(hall_furniture_ok, "Rediseño: Cada Mesa de Salón es mobiliario de madera completo con 4 patas")
+	_assert(hall_distinct_ok, "Rediseño: Las Mesas de Salón muestran cuadros distintos al de la Mesa #1")
 
 	for _ds_i in range(14):
-		GameState.buy_upgrade("dimensional_stack")
+		GameState.buy_upgrade(GameCatalog.UpgradeId.GRAND_CHAPTERS)
 	for _vc_i in range(6):
-		GameState.buy_upgrade("void_conductor")
+		GameState.buy_upgrade(GameCatalog.UpgradeId.GUILD_PATRONAGE)
 	var v_tables_bn: BigNumber = GameState.get_virtual_hall_table_count()
 	var hall_cps: BigNumber = GameState.get_hall_credits_per_sec()
-	_assert(v_tables_bn.exponent >= 15 and hall_cps.exponent >= 18, "Redesign: Grand Chapters + Guild Patronage scale passive Hall income cleanly (%s Cr/s)" % hall_cps.format(1))
+	_assert(v_tables_bn.exponent >= 15 and hall_cps.exponent >= 18, "Rediseño: Grandes Capítulos + Mecenazgo del Gremio escalan los ingresos pasivos del Salón correctamente (%s Cr/s)" % hall_cps.format(1))
 
 	var cr_before_hall: BigNumber = GameState.credits.duplicate_bn()
 	for ch in hud._popup_layer.get_children():
 		ch.free()
 	hall_mgr._process(0.6)
-	_assert(GameState.credits.compare(cr_before_hall) > 0 and hud._popup_layer.get_child_count() == 0, "Redesign: Hall Tables generate passive Credits/sec with zero popup spam")
+	_assert(GameState.credits.compare(cr_before_hall) > 0 and hud._popup_layer.get_child_count() == 0, "Rediseño: Las Mesas de Salón generan Créditos/s pasivos sin spam de popups")
 
-	# 5. Exorbitant Opus 1e20 launches FULL uncropped painting as crisp 10x10 (100 pcs) with no Meta Canvas zoom crop!
+	# 5. Opus Exorbitante 1e20 lanza el cuadro COMPLETO sin recortes en 10x10 (100 piezas)
 	GameState.unlocked_tier_max = 9
 	GameState.current_tier_index = 9
 	main_inst._build_board_for_current_tier(board.current_image)
-	_assert(board.pieces.size() == 100 and board.cols == 10 and board.rows == 10, "Redesign: Exorbitant Opus 1e20 plays as crisp 10x10 full uncropped painting (no Meta Canvas crop)")
-	_assert(board.puzzle_box._count_label.text.contains("1.00e20"), "Redesign: 3D PuzzleBox shows true grand scale (1.00e20 PCS)")
+	_assert(board.pieces.size() == 100 and board.cols == 10 and board.rows == 10, "Rediseño: Opus Exorbitante 1e20 se juega en 10x10 completo sin recorte de lienzo")
+	_assert(board.puzzle_box._count_label.text.contains("1.00e20"), "Rediseño: PuzzleBox 3D muestra la gran escala real (1.00e20 PCS)")
 
 
 func _test_save_manager_roundtrip() -> void:
@@ -779,31 +777,31 @@ func _test_save_manager_roundtrip() -> void:
 
 	GameState.reset_state()
 	GameState.add_credits(BigNumber.from_parts(4.25, 14))
-	GameState.upgrade_levels["auto_cursor"] = 7
-	GameState.upgrade_levels["void_table"] = 9
-	GameState.upgrade_levels["dimensional_stack"] = 5
-	GameState.completed_research["border_intuition"] = true
-	GameState.completed_research["table_ext_1"] = true
+	GameState.upgrade_levels[GameCatalog.UpgradeId.AUTO_CURSOR] = 7
+	GameState.upgrade_levels[GameCatalog.UpgradeId.HALL_TABLE] = 9
+	GameState.upgrade_levels[GameCatalog.UpgradeId.GRAND_CHAPTERS] = 5
+	GameState.completed_research[GameCatalog.ResearchId.BORDER_INTUITION] = true
+	GameState.completed_research[GameCatalog.ResearchId.TABLE_EXT_1] = true
 	GameState.has_conquered_1000 = true
 	GameState.reincarnation_count = 2
 	GameState.epiphany = 33
-	GameState.prestige_skills["gallery_mastery"] = 3
+	GameState.prestige_skills[GameCatalog.SkillId.GALLERY_MASTERY] = 3
 	GameState.solved_paintings["mona_test"] = {"solve_count": 4, "best_pieces": 1000, "masterpiece_seals": 2}
-	GameState.selected_vows["blind_canvas"] = true
-	GameState.owned_table_themes["warm_walnut"] = true
-	GameState.active_table_theme = "warm_walnut"
-	GameState.owned_helper_palettes["spectral"] = true
-	GameState.active_helper_palette = "spectral"
+	GameState.selected_vows[GameCatalog.VowId.BLIND_CANVAS] = true
+	GameState.owned_table_themes[GameCatalog.ThemeId.ROYAL_AMETHYST] = true
+	GameState.active_table_theme = GameCatalog.ThemeId.ROYAL_AMETHYST
+	GameState.owned_helper_palettes[GameCatalog.PaletteId.ASTRAL_CYAN] = true
+	GameState.active_helper_palette = GameCatalog.PaletteId.ASTRAL_CYAN
 
-	_assert(SaveManager.save_game(test_path), "Phase 2: SaveManager writes JSON save cleanly")
+	_assert(SaveManager.save_game(test_path), "Fase 2: SaveManager escribe el guardado JSON correctamente")
 	GameState.reset_state()
-	_assert(GameState.credits.is_zero() and GameState.reincarnation_count == 0, "Phase 2: Reset clears state prior to load verification")
-	_assert(SaveManager.load_game(test_path), "Phase 2: SaveManager loads JSON save cleanly")
+	_assert(GameState.credits.is_zero() and GameState.reincarnation_count == 0, "Fase 2: Reset limpia el estado antes de verificar la carga")
+	_assert(SaveManager.load_game(test_path), "Fase 2: SaveManager carga el guardado JSON correctamente")
 
-	_assert(GameState.credits.exponent == 14 and absf(GameState.credits.mantissa - 4.25) < 0.01, "Phase 2: Save/Load preserves BigNumber Credits (4.25e14)")
-	_assert(GameState.get_upgrade_level("auto_cursor") == 7 and GameState.get_upgrade_level("void_table") == 9 and GameState.get_upgrade_level("dimensional_stack") == 5, "Phase 2: Save/Load preserves Shop & Hall Table levels")
-	_assert(GameState.has_research("border_intuition") and GameState.has_research("table_ext_1"), "Phase 2: Save/Load preserves completed Research")
-	_assert(GameState.reincarnation_count == 2 and GameState.epiphany == 33 and GameState.get_skill_level("gallery_mastery") == 3, "Phase 2: Save/Load preserves Potlatch, Epiphany & Prestige Skills")
-	_assert(GameState.is_painting_solved("mona_test") and GameState.get_painting_seals("mona_test") == 2 and GameState.is_vow_selected("blind_canvas") and GameState.active_table_theme == "warm_walnut" and GameState.active_helper_palette == "spectral", "Phase 2: Save/Load preserves Gallery, Master-Piece Seals, Play-Vows & Cosmetics")
+	_assert(GameState.credits.exponent == 14 and absf(GameState.credits.mantissa - 4.25) < 0.01, "Fase 2: Guardar/Cargar preserva Créditos BigNumber (4.25e14)")
+	_assert(GameState.get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR) == 7 and GameState.get_upgrade_level(GameCatalog.UpgradeId.HALL_TABLE) == 9 and GameState.get_upgrade_level(GameCatalog.UpgradeId.GRAND_CHAPTERS) == 5, "Fase 2: Guardar/Cargar preserva niveles de Tienda y Mesas de Salón")
+	_assert(GameState.has_research(GameCatalog.ResearchId.BORDER_INTUITION) and GameState.has_research(GameCatalog.ResearchId.TABLE_EXT_1), "Fase 2: Guardar/Cargar preserva Investigaciones completadas")
+	_assert(GameState.reincarnation_count == 2 and GameState.epiphany == 33 and GameState.get_skill_level(GameCatalog.SkillId.GALLERY_MASTERY) == 3, "Fase 2: Guardar/Cargar preserva Potlatch, Epifanía y Habilidades de Prestigio")
+	_assert(GameState.is_painting_solved("mona_test") and GameState.get_painting_seals("mona_test") == 2 and GameState.is_vow_selected(GameCatalog.VowId.BLIND_CANVAS) and GameState.active_table_theme == GameCatalog.ThemeId.ROYAL_AMETHYST and GameState.active_helper_palette == GameCatalog.PaletteId.ASTRAL_CYAN, "Fase 2: Guardar/Cargar preserva Galería, Sellos de Obra Maestra, Votos y Cosméticos")
 
 	SaveManager.delete_save(test_path)

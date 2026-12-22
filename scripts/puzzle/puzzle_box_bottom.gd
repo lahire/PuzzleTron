@@ -1,7 +1,7 @@
+## Base de la caja donde venían las piezas del puzzle.
+## Hereda de SortingPlate para comportarse como un sorting tray gratuito de 28 lugares desde el arranque.
 class_name PuzzleBoxBottom
 extends SortingPlate
-
-## la caja donde estaban las piezas de puzzle, es un sorting tray gratis
 
 const BASE_WIDTH: float = 7.04 # La caja es mas chica que la tapa asi esta la fantasia de caja
 const WALL_HEIGHT: float = 0.34
@@ -51,7 +51,7 @@ func _build_empty_box_meshes() -> void:
 		w.material_override = _rim_mat
 		add_child(w)
 
-	# Esto hace la caja realmente un tray
+	# Esto hace la caja realmente un tray (capa 4 y meta "plate" igual que SortingPlate)
 	_area = Area3D.new()
 	_area.collision_layer = 4
 	_area.collision_mask = 0
@@ -64,6 +64,8 @@ func _build_empty_box_meshes() -> void:
 	update_dimensions(1.333)
 
 
+## Recalcula el tamaño de la base y las 4 paredes a partir del aspect ratio del cuadro,
+## manteniendo un ancho menor al de PuzzleBox para que encastre visualmente debajo de la tapa.
 func update_dimensions(image_aspect: float) -> void:
 	var aspect: float = clampf(image_aspect, 0.85, 1.80)
 	var art_w: float = PuzzleBox.BASE_WIDTH - 0.48
@@ -120,6 +122,7 @@ func get_surface_base_y() -> float:
 	return FLOOR_THICKNESS + 0.015
 
 
+## Calcula la posición del próximo slot libre en una grilla interna de 7x4 (hasta 28 piezas).
 func get_next_slot_world_pos() -> Vector3:
 	var idx: int = stored_pieces.size()
 	var cols: int = 7
@@ -133,6 +136,7 @@ func get_next_slot_world_pos() -> Vector3:
 	return Vector3(position.x + fx, get_surface_base_y() + float(idx) * 0.0018, position.z + fz)
 
 
+## Mueve la caja dentro de los límites de la mesa y arrastra con ella todas las piezas guardadas adentro.
 func move_to_world_xz(new_x: float, new_z: float) -> void:
 	var half_table: Vector2 = GameState.get_table_dimensions() * 0.5
 	var max_x: float = maxf(half_table.x - plate_size.x * 0.5 - 0.4, 1.0)

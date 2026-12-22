@@ -1,7 +1,8 @@
+## Cada una de las 8 mesas secundarias del salón (se ven al alejar la cámara).
+## Reutiliza exactamente la misma `TableFurniture` de 4 patas que la Mesa #1 pero atenuada
+## (`dim_factor = 0.44`), y muestra un lienzo simple + caja simbólica en lugar de simular miles de piezas extra.
 class_name HallTable
 extends Node3D
-
-#creo una mesa!
 
 var table_index: int = 0
 var assigned_painting_id: String = ""
@@ -14,6 +15,8 @@ var _box_stub: MeshInstance3D
 var _cycle_phase: float = 0.0
 
 
+## Inicializa la mesa secundaria en `world_pos`: arma el mueble atenuado con `dim_factor = 0.44`,
+## agrega el lienzo de galería donde se proyecta la pintura asignada y una silueta de caja decorativa.
 func setup(idx: int, table_sz: Vector2, world_pos: Vector3) -> void:
 	table_index = idx
 	_cycle_phase = float(idx) * 0.37
@@ -24,12 +27,13 @@ func setup(idx: int, table_sz: Vector2, world_pos: Vector3) -> void:
 	_felt_mat.metallic = 0.02
 	apply_theme_colors()
 
+	# Misma clase de mueble que la mesa principal, pero con dim_factor = 0.44 para quedar en segundo plano
 	furniture = TableFurniture.new()
 	furniture.name = "HallTableFurniture"
 	add_child(furniture)
 	furniture.build(table_sz, _felt_mat, 0.44)
 
-	# Genera un canvas donde poner el puzzle
+	# Lienzo plano donde se muestra la pintura de esta mesa (más liviano que instanciar piezas 3D)
 	_canvas_mesh = MeshInstance3D.new()
 	_canvas_mesh.name = "GalleryCanvas"
 	var cp := PlaneMesh.new()
@@ -42,7 +46,7 @@ func setup(idx: int, table_sz: Vector2, world_pos: Vector3) -> void:
 	_canvas_mesh.material_override = _canvas_mat
 	add_child(_canvas_mesh)
 
-	# Matcheo puzzle con caja
+	# Silueta oscura de caja para que la mesa se lea como espacio de trabajo desde lejos
 	_box_stub = MeshInstance3D.new()
 	_box_stub.name = "BoxSilhouette"
 	var bm := BoxMesh.new()
@@ -61,6 +65,7 @@ func resize_to_match(table_sz: Vector2) -> void:
 		furniture.resize(table_sz)
 
 
+## Sincroniza el paño con el tema activo, bajándolo al 48% de brillo para no competir con la Mesa #1.
 func apply_theme_colors() -> void:
 	if _felt_mat == null:
 		return
@@ -69,6 +74,7 @@ func apply_theme_colors() -> void:
 	_felt_mat.albedo_color = Color(c.r * 0.48, c.g * 0.48, c.b * 0.48)
 
 
+## Asigna la textura de la pintura al lienzo de la mesa y ajusta su relación de aspecto.
 func set_gallery_artwork(tex: Texture2D, painting_id: String = "") -> void:
 	assigned_painting_id = painting_id
 	if _canvas_mat == null:
@@ -83,7 +89,7 @@ func set_gallery_artwork(tex: Texture2D, painting_id: String = "") -> void:
 func _process(delta: float) -> void:
 	if _canvas_mat == null or GameState.time_scale <= 0.0:
 		return
-	# juego con la luz un poco (IN PROGRESS)
+	# Pulso suave y desfasado por índice para dar vida sutil al salón
 	_cycle_phase += delta * GameState.time_scale * 0.14
 	var lum: float = 0.24 + 0.14 * (0.5 + 0.5 * sin(_cycle_phase))
 	_canvas_mat.albedo_color = Color(lum, lum, lum)

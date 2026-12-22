@@ -1,7 +1,7 @@
+## Bandeja organizadora (sorting tray) donde se agrupan piezas por color o criterio.
+## Las piezas apoyadas acá se mueven junto con el tray y tienen prioridad en la automatización.
 class_name SortingPlate
 extends Node3D
-
-## Sorting tray
 
 
 var plate_index: int = 0
@@ -18,6 +18,7 @@ var _felt_mat: StandardMaterial3D
 var _area: Area3D
 
 
+## Construye la geometría del tray (paño, bordes y pestaña) y su Area3D en capa 4 para poder arrastrarlo.
 func setup(idx: int, world_pos: Vector3, hue_bucket: int = -1) -> void:
 	plate_index = idx
 	assigned_hue_bucket = hue_bucket
@@ -107,6 +108,7 @@ func get_surface_base_y() -> float:
 	return 0.045
 
 
+## Desplaza el tray dentro de la mesa arrastrando con él todas las piezas que tiene encima.
 func move_to_world_xz(new_x: float, new_z: float) -> void:
 	var half_table: Vector2 = GameState.get_table_dimensions() * 0.5
 	var max_x: float = maxf(half_table.x - plate_size.x * 0.5 - 0.45, 2.0)
@@ -118,7 +120,7 @@ func move_to_world_xz(new_x: float, new_z: float) -> void:
 	position.x = cx
 	position.z = cz
 
-	# Carry every piece currently resting on the plate right along with it
+	# Arrastra cada pieza apoyada en el tray junto con él (salvo si el jugador la está agarrando)
 	for p in stored_pieces:
 		if is_instance_valid(p) and not p.is_dragged:
 			p.position.x += dx
@@ -145,6 +147,8 @@ func has_space() -> bool:
 	return stored_pieces.size() < max_capacity
 
 
+## Devuelve la posición 3D del próximo lugar libre en la grilla 6x4 del tray,
+## sumando un mínimo offset en Y por índice para evitar z-fighting entre piezas cercanas.
 func get_next_slot_world_pos() -> Vector3:
 	var idx: int = stored_pieces.size()
 	var cols: int = 6
@@ -158,6 +162,7 @@ func get_next_slot_world_pos() -> Vector3:
 	return Vector3(position.x + fx, get_surface_base_y() + float(idx) * 0.0018, position.z + fz)
 
 
+## Registra una pieza sobre el tray; si está sin color asignado, puede fijar el bucket de la primera pieza.
 func add_piece(piece: PuzzlePiece) -> void:
 	if piece in stored_pieces:
 		return
@@ -171,6 +176,7 @@ func add_piece(piece: PuzzlePiece) -> void:
 	_refresh_visuals()
 
 
+## Saca una pieza del tray y la devuelve a la altura base de la mesa.
 func remove_piece(piece: PuzzlePiece) -> void:
 	if piece in stored_pieces:
 		stored_pieces.erase(piece)
@@ -180,6 +186,7 @@ func remove_piece(piece: PuzzlePiece) -> void:
 		_refresh_visuals()
 
 
+## Vacía el tray por completo devolviendo todas las piezas a la altura normal de mesa.
 func clear_all_pieces() -> void:
 	for p in stored_pieces:
 		if is_instance_valid(p):

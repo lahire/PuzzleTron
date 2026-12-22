@@ -1,8 +1,13 @@
+## Cursor automático con comportamiento "humano" para armar el puzzle:
+## alterna entre 3 estrategias (`BORDER`, `ISLAND`, `SHAPE`), auto-rota piezas mientras viaja,
+## simula errores creíbles con piezas parecidas y cambia a modo Blink-Teleport cuando hay muchos helpers.
+##
+## Máquina de estados (FSM) en modo físico:
+## `IDLE` (elige jugada o patrulla) -> `SEEKING` (va a buscar la pieza) -> `CARRYING` (la levanta,
+## alinea ángulo y viaja al encastre) -> `ATTEMPTING` (pausa de intento; si falla, vibra en rojo y pasa
+## a `FUMBLE_RETURN` para descartar el señuelo) -> `COOLDOWN` (pausa corta antes de volver a `IDLE`).
 class_name AutoCursor
 extends TableAgent
-
-## Human-like competitive speed-puzzling Auto-Cursor with auto-rotate alignment
-## and high-speed Blink-Teleport mode to maintain smooth FPS with many helpers.
 
 enum Strategy { BORDER, ISLAND, SHAPE }
 enum State { IDLE, SEEKING, CARRYING, ATTEMPTING, FUMBLE_RETURN, COOLDOWN }
@@ -106,7 +111,7 @@ func _process(delta: float) -> void:
 
 	var speed_mult: float = _get_effective_speed_mult()
 
-	# High-speed Blink-Teleport mode: skips heavy per-frame travel across the table for crisp FPS!
+	# Modo Blink-Teleport: con muchos helpers, viajar frame a frame satura CPU y tapa la mesa
 	if GameState.is_teleport_mode_active():
 		_process_teleport_mode(dt, speed_mult)
 		return
@@ -177,7 +182,7 @@ func _step_carrying(dt: float, move_speed: float, speed_mult: float) -> void:
 		if _will_succeed:
 			live_goal = _target_cluster.get_expected_world_pos_for(_anchor_piece_in_moving.col, _anchor_piece_in_moving.row)
 
-	# Helper auto-aim rotates the piece smoothly into alignment while carrying!
+	# Auto-rotación suave mientras lleva la pieza para que llegue alineada al encastre
 	var rot_err: float = wrapf(desired_rot - _moving_cluster.rotation_rad, -PI, PI)
 	if absf(rot_err) > 0.01:
 		var rot_step: float = signf(rot_err) * minf(absf(rot_err), dt * 6.5 * speed_mult)
@@ -274,8 +279,13 @@ func _clear_in_flight_physical_move() -> void:
 	_is_seeding_move = false
 
 
+## Modo Blink-Teleport: reemplaza el viaje físico continuo por saltos temporizados.
+## Por qué existe: con decenas de cursores y clasificadores moviendo clusters y rotando piezas
+## en cada frame, el costo de transforms y el ruido visual se disparan; acá se libera cualquier
+## reserva física previa y cada ciclo ejecuta el movimiento (o el fallo breve) de un tirón,
+## manteniendo el FPS estable sin perder el ritmo ni el upgrade `overclocked_blink`.
 func _process_teleport_mode(dt: float, speed_mult: float) -> void:
-	# Release any in-flight physical reservation if we just transitioned into teleport mode
+	# Limpia reservas físicas si justo acabamos de entrar en modo teleport
 	_clear_in_flight_physical_move()
 
 	_timer -= dt
@@ -308,7 +318,7 @@ func _process_teleport_mode(dt: float, speed_mult: float) -> void:
 	if _will_succeed and _target_cluster != null and not _target_cluster.pieces.is_empty():
 		_commit_merge(true)
 	else:
-		# Instant blink fumble: flash red briefly at attempted socket and drop decoy back
+		# Fallo instantáneo en teleport: destella rojo en el encastre y suelta el señuelo
 		position.x = _goal_world_pos.x
 		position.z = _goal_world_pos.z
 		set_ring_color(FUMBLE_COLOR)
@@ -330,6 +340,11 @@ func _is_moving_valid() -> bool:
 	return true
 
 
+## Planifica la próxima jugada del cursor respetando prioridad global de platos:
+## 1. Primero intenta vaciar piezas ya ordenadas en Sorting Plates o en la bandeja de la caja
+##    antes de buscar piezas sueltas (así el jugador ve recompensa real por clasificar, con +velocidad y precisión).
+## 2. Si no hay match desde platos, aplica la estrategia del rol (`BORDER`, `ISLAND`, `SHAPE`).
+## 3. Si su estrategia se quedó sin jugadas, recurre a `_plan_fallback_move()` sobre el bloque más grande.
 func _plan_next_human_move() -> bool:
 	if board.clusters.size() <= 1:
 		return false
@@ -339,7 +354,7 @@ func _plan_next_human_move() -> bool:
 	if my_island_cluster != null and my_island_cluster.pieces.is_empty():
 		my_island_cluster = null
 
-	# Global Priority 1: Always drain pieces from Sorting Plates / Empty Box Bottom BEFORE pulling loose table pieces!
+	# Prioridad Global 1: drenar platos de clasificación / fondo de caja ANTES de agarrar piezas sueltas
 	var match_info: Dictionary = board.find_any_plated_frontier_match(self)
 
 	if match_info.is_empty():
@@ -489,17 +504,18 @@ func _begin_seed_move(seed_piece: PuzzlePiece, dest_world: Vector3) -> bool:
 	return true
 
 
+## Corre el cluster destino si el encastre caería debajo de la tapa o base de la caja.
+## Regla sagrada: nunca mueve `main_blob` una vez que el jugador lo acomodó/ancló manualmente.
 func _ensure_target_clear_of_box(target_cl: PuzzleCluster, anchor_piece: PuzzlePiece) -> void:
 	if board == null or target_cl == null or anchor_piece == null:
 		return
-	# Never move the main_blob once the player has interacted with/anchored it!
 	if target_cl == board.main_blob and board.main_blob_player_anchored:
 		return
 	if target_cl.is_any_reserved_or_dragged(self):
 		return
 	var dest_pos: Vector3 = target_cl.get_expected_world_pos_for(anchor_piece.col, anchor_piece.row)
 
-	# Keep target cluster clear of both the PuzzleBox cover and the open PuzzleBoxBottom tray
+	# Evita tanto la tapa (`PuzzleBox`) como la bandeja abierta (`PuzzleBoxBottom`)
 	var blockers: Array[Dictionary] = []
 	if board.puzzle_box != null:
 		blockers.append({"pos": board.puzzle_box.position, "size": board.puzzle_box.box_size, "node": board.puzzle_box})

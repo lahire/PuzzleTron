@@ -1,15 +1,16 @@
 class_name PaintingLibrary
 extends Node
 
-## Busco pinturas en dominio público
+## Biblioteca de pinturas en dominio público (`res://assets/paintings/`).
+## Carga el catálogo JSON, cachea miniaturas para la galería, evita repetir obras recientes y genera fallbacks procedurales offline.
 
 const CATALOG_RES_PATH: String = "res://assets/paintings/paintings_catalog.json"
 const PAINTINGS_RES_DIR: String = "res://assets/paintings/"
-const NO_REPEAT_WINDOW: int = 10 #se permite repetir imagen cada 10 puzzles
+const NO_REPEAT_WINDOW: int = 10 # Ventana mínima de puzzles antes de poder repetir la misma obra.
 
 var _catalog: Array[Dictionary] = []
 var _recent_ids: Array[String] = []
-var _thumb_cache: Dictionary = {} # painting_id -> ImageTexture (el thumbnail)
+var _thumb_cache: Dictionary = {} # Caché en memoria: painting_id -> ImageTexture (miniatura).
 var _fallback_counter: int = 0
 
 
@@ -17,6 +18,7 @@ func _ready() -> void:
 	reload_catalog()
 
 
+## Lee `paintings_catalog.json` y conserva solo las entradas cuyo archivo existe en disco o dentro del `.pck` exportado.
 func reload_catalog() -> void:
 	_catalog.clear()
 	if not FileAccess.file_exists(CATALOG_RES_PATH):
@@ -38,8 +40,9 @@ func reload_catalog() -> void:
 				_catalog.append(entry)
 
 
+## Carga una imagen desde `res://` probando primero bytes crudos (editor, headless, `.pck` con `include_filter`) y luego `ResourceLoader`.
 func _load_image_from_res(res_path: String) -> Image:
-	# 1. Works in Editor, Headless, and exported .pck when raw files are included via include_filter
+	# 1. Funciona en editor, headless y .pck exportado si los archivos crudos van en include_filter.
 	if FileAccess.file_exists(res_path):
 		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(res_path)
 		if not bytes.is_empty():
@@ -55,7 +58,7 @@ func _load_image_from_res(res_path: String) -> Image:
 			if err == OK and not img.is_empty():
 				return img
 
-	# 2. Fallback for imported Texture2D resources inside exported Web / Desktop .pck builds
+	# 2. Respaldo para Texture2D importados dentro de builds Web/Desktop exportados (OJO: sin esto, FileAccess falla en .pck sin archivos crudos).
 	if ResourceLoader.exists(res_path):
 		var res := ResourceLoader.load(res_path)
 		if res is Texture2D:
@@ -75,6 +78,7 @@ func get_catalog_entries() -> Array[Dictionary]:
 	return _catalog
 
 
+## Devuelve la miniatura (`ImageTexture`) de una obra escalada a máximo 200 px de lado mayor y la guarda en `_thumb_cache`.
 func get_thumbnail_for_id(painting_id: String) -> ImageTexture:
 	if _thumb_cache.has(painting_id):
 		return _thumb_cache[painting_id]
@@ -93,6 +97,7 @@ func get_thumbnail_for_id(painting_id: String) -> ImageTexture:
 	return null
 
 
+## Busca una obra específica por `painting_id` (ej. al rejugar desde la galería), la escala a máx. 1024 px con Lanczos y si falta cae a `get_next_painting()`.
 func get_painting_by_id(painting_id: String) -> Dictionary:
 	if _catalog.is_empty():
 		reload_catalog()
@@ -122,6 +127,7 @@ func get_painting_by_id(painting_id: String) -> Dictionary:
 	return get_next_painting()
 
 
+## Sortea la próxima pintura fuera de `_recent_ids`, la normaliza a `RGBA8` (máx. 1024 px) o genera un fallback procedural si no hay catálogo.
 func get_next_painting() -> Dictionary:
 	if _catalog.is_empty():
 		reload_catalog()
@@ -134,7 +140,7 @@ func get_next_painting() -> Dictionary:
 				eligible.append(item)
 
 		if eligible.is_empty():
-			# Fallback if catalog size <= NO_REPEAT_WINDOW
+			# Respaldo si el catálogo tiene menos o igual obras que NO_REPEAT_WINDOW; si no, eligible quedaría vacío.
 			eligible = _catalog.duplicate()
 
 		eligible.shuffle()
@@ -162,10 +168,11 @@ func get_next_painting() -> Dictionary:
 					"commons_url": str(pick.get("commons_url", "")),
 				}
 
-	# Si no hay internet para bajar las fotos, creo imágenes
+	# Si falta el catálogo o no se pudo cargar ninguna imagen, generamos un cuadro procedural para no frenar la partida.
 	return _generate_procedural_fallback()
 
 
+## Agrega `pid` al final del historial reciente manteniendo un tope menor al tamaño del catálogo para dejar siempre al menos una obra libre.
 func _record_recent(pid: String) -> void:
 	_recent_ids.erase(pid)
 	_recent_ids.append(pid)
@@ -174,6 +181,7 @@ func _record_recent(pid: String) -> void:
 		_recent_ids.pop_front()
 
 
+## Genera uno de 3 lienzos procedurales (768x576) píxel a píxel como respaldo cuando no hay imágenes del catálogo.
 func _generate_procedural_fallback() -> Dictionary:
 	var idx: int = _fallback_counter
 	_fallback_counter += 1
