@@ -1,0 +1,83 @@
+[gd_scene format=3 uid="uid://jfdyqgx7j0mc"]
+
+[ext_resource type="Script" uid="uid://cwxl3ttbycxyx" path="res://scripts/main.gd" id="1_main"]
+[ext_resource type="Script" uid="uid://cnqrl0m4jp2og" path="res://scripts/camera/table_camera.gd" id="2_cam"]
+[ext_resource type="Script" uid="uid://dq8fens25kaqe" path="res://scripts/puzzle/puzzle_board.gd" id="3_board"]
+[ext_resource type="Script" uid="uid://cflmds7b4fidg" path="res://scripts/agents/agent_manager.gd" id="4_agents"]
+[ext_resource type="Script" uid="uid://bmdgwy7w6eir5" path="res://scripts/core/painting_library.gd" id="5_lib"]
+[ext_resource type="Script" uid="uid://d4j7555rxqvj5" path="res://scripts/ui/hud.gd" id="6_hud"]
+[ext_resource type="Script" uid="uid://bgata5xhxks7g" path="res://scripts/ui/shop_sidebar.gd" id="7_shop"]
+[ext_resource type="Script" uid="uid://bgid26y0qs4r6" path="res://scripts/ui/gallery_modal.gd" id="8_gallery"]
+[ext_resource type="Script" uid="uid://btrhiw1atc23q" path="res://scripts/puzzle/hall_manager.gd" id="9_hall"]
+
+[sub_resource type="Environment" id="Environment_table"]
+background_mode = 1
+background_color = Color(0.024, 0.04, 0.052, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.68, 0.78, 0.8, 1)
+ambient_light_energy = 0.58
+tonemap_mode = 2
+tonemap_exposure = 1.05
+
+[node name="Main" type="Node3D" unique_id=732075332]
+script = ExtResource("1_main")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=53038724]
+environment = SubResource("Environment_table")
+
+[node name="KeyLight" type="DirectionalLight3D" parent="." unique_id=1635127569]
+transform = Transform3D(0.92387974, -0.32131198, 0.20785768, 0, 0.54315907, 0.8396298, -0.3826829, -0.775717, 0.50181365, 0, 14, 6)
+light_color = Color(0.99999934, 0.92747194, 0.7749265, 1)
+light_energy = 1.6
+
+[node name="FillLight" type="DirectionalLight3D" parent="." unique_id=463563753]
+transform = Transform3D(-0.866025, 0.25, -0.433013, 0, 0.866025, 0.5, 0.5, 0.433013, -0.75, 0, 10, -7)
+light_color = Color(0.55, 0.82, 0.85, 1)
+light_energy = 0.35
+
+[node name="TableCamera" type="Camera3D" parent="." unique_id=1065592260]
+current = true
+script = ExtResource("2_cam")
+
+[node name="PuzzleBoard" type="Node3D" parent="." unique_id=2026824241]
+script = ExtResource("3_board")
+
+[node name="HallManager" type="Node3D" parent="." unique_id=569498]
+script = ExtResource("9_hall")
+
+[node name="AgentManager" type="Node3D" parent="." unique_id=1654813816]
+script = ExtResource("4_agents")
+
+[node name="PaintingLibrary" type="Node" parent="." unique_id=1657111438]
+script = ExtResource("5_lib")
+
+[node name="CanvasLayer" type="CanvasLayer" parent="." unique_id=149504985]
+
+[node name="HUD" type="Control" parent="CanvasLayer" unique_id=1078555159]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("6_hud")
+
+[node name="ShopSidebar" type="Control" parent="CanvasLayer" unique_id=327563632]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("7_shop")
+
+[node name="GalleryModal" type="Control" parent="CanvasLayer" unique_id=1228001703]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+script = ExtResource("8_gallery")
