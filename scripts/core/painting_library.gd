@@ -19,10 +19,9 @@ func _ready() -> void:
 
 func reload_catalog() -> void:
 	_catalog.clear()
-	var abs_path: String = ProjectSettings.globalize_path(CATALOG_RES_PATH)
-	if not FileAccess.file_exists(abs_path):
+	if not FileAccess.file_exists(CATALOG_RES_PATH):
 		return
-	var f := FileAccess.open(abs_path, FileAccess.READ)
+	var f := FileAccess.open(CATALOG_RES_PATH, FileAccess.READ)
 	if f == null:
 		return
 	var text: String = f.get_as_text()
@@ -32,12 +31,38 @@ func reload_catalog() -> void:
 	if json.parse(text) != OK or not (json.data is Array):
 		return
 
-	var base_dir: String = ProjectSettings.globalize_path(PAINTINGS_RES_DIR)
 	for entry in json.data:
 		if entry is Dictionary and entry.has("filename"):
-			var full_file: String = base_dir.path_join(str(entry["filename"]))
-			if FileAccess.file_exists(full_file):
+			var res_file: String = PAINTINGS_RES_DIR.path_join(str(entry["filename"]))
+			if FileAccess.file_exists(res_file) or ResourceLoader.exists(res_file):
 				_catalog.append(entry)
+
+
+func _load_image_from_res(res_path: String) -> Image:
+	# 1. Works in Editor, Headless, and exported .pck when raw files are included via include_filter
+	if FileAccess.file_exists(res_path):
+		var bytes: PackedByteArray = FileAccess.get_file_as_bytes(res_path)
+		if not bytes.is_empty():
+			var img := Image.new()
+			var lower: String = res_path.to_lower()
+			var err: Error = OK
+			if lower.ends_with(".png"):
+				err = img.load_png_from_buffer(bytes)
+			elif lower.ends_with(".webp"):
+				err = img.load_webp_from_buffer(bytes)
+			else:
+				err = img.load_jpg_from_buffer(bytes)
+			if err == OK and not img.is_empty():
+				return img
+
+	# 2. Fallback for imported Texture2D resources inside exported Web / Desktop .pck builds
+	if ResourceLoader.exists(res_path):
+		var res := ResourceLoader.load(res_path)
+		if res is Texture2D:
+			var tex_img: Image = (res as Texture2D).get_image()
+			if tex_img != null and not tex_img.is_empty():
+				return tex_img.duplicate() as Image
+	return null
 
 
 func get_catalog_count() -> int:
@@ -53,12 +78,11 @@ func get_catalog_entries() -> Array[Dictionary]:
 func get_thumbnail_for_id(painting_id: String) -> ImageTexture:
 	if _thumb_cache.has(painting_id):
 		return _thumb_cache[painting_id]
-	var base_dir: String = ProjectSettings.globalize_path(PAINTINGS_RES_DIR)
 	for entry in _catalog:
 		var pid: String = str(entry.get("id", entry.get("filename", "")))
 		if pid == painting_id:
-			var img := Image.new()
-			if img.load(base_dir.path_join(str(entry["filename"]))) == OK and not img.is_empty():
+			var img: Image = _load_image_from_res(PAINTINGS_RES_DIR.path_join(str(entry["filename"])))
+			if img != null and not img.is_empty():
 				img.convert(Image.FORMAT_RGBA8)
 				var sc: float = 200.0 / float(maxi(img.get_width(), img.get_height()))
 				img.resize(maxi(int(img.get_width() * sc), 16), maxi(int(img.get_height() * sc), 16), Image.INTERPOLATE_BILINEAR)
@@ -72,14 +96,12 @@ func get_thumbnail_for_id(painting_id: String) -> ImageTexture:
 func get_painting_by_id(painting_id: String) -> Dictionary:
 	if _catalog.is_empty():
 		reload_catalog()
-	var base_dir: String = ProjectSettings.globalize_path(PAINTINGS_RES_DIR)
 	for pick in _catalog:
 		var pid: String = str(pick.get("id", pick.get("filename", "")))
 		if pid == painting_id:
 			var fname: String = str(pick["filename"])
-			var img := Image.new()
-			var err: Error = img.load(base_dir.path_join(fname))
-			if err == OK and not img.is_empty():
+			var img: Image = _load_image_from_res(PAINTINGS_RES_DIR.path_join(fname))
+			if img != null and not img.is_empty():
 				img.convert(Image.FORMAT_RGBA8)
 				if img.get_width() > 1024 or img.get_height() > 1024:
 					var sc: float = 1024.0 / float(maxi(img.get_width(), img.get_height()))
@@ -116,12 +138,10 @@ func get_next_painting() -> Dictionary:
 			eligible = _catalog.duplicate()
 
 		eligible.shuffle()
-		var base_dir: String = ProjectSettings.globalize_path(PAINTINGS_RES_DIR)
 		for pick in eligible:
 			var fname: String = str(pick["filename"])
-			var img := Image.new()
-			var err: Error = img.load(base_dir.path_join(fname))
-			if err == OK and not img.is_empty():
+			var img: Image = _load_image_from_res(PAINTINGS_RES_DIR.path_join(fname))
+			if img != null and not img.is_empty():
 				img.convert(Image.FORMAT_RGBA8)
 				if img.get_width() > 1024 or img.get_height() > 1024:
 					var sc: float = 1024.0 / float(maxi(img.get_width(), img.get_height()))
