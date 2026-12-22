@@ -13,7 +13,7 @@ config_version=5
 config/name="PuzzleTron"
 config/description="An incremental jigsaw puzzle game on a moody Cultist Simulator-style tabletop."
 run/main_scene="res://scenes/main.tscn"
-config/features=PackedStringArray("4.8", "Forward Plus")
+config/features=PackedStringArray("4.7", "Forward Plus")
 
 [autoload]
 
