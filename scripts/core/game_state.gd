@@ -30,6 +30,7 @@ signal cosmetic_changed()
 signal table_size_changed(table_tier: int)
 signal void_tables_changed()
 signal vows_changed()
+signal tutorial_completed_changed(completed: bool)
 
 enum PuzzleMode {
 	HANDS_ON = GameCatalog.PuzzleMode.HANDS_ON,       # Juego manual
@@ -40,6 +41,7 @@ enum PuzzleMode {
 var credits: BigNumber = BigNumber.zero()
 var lifetime_credits: BigNumber = BigNumber.zero()
 var shop_unlocked: bool = false
+var tutorial_completed: bool = false
 var puzzles_solved: int = 0
 var active_tier_index: int = 0   # Tier del puzzle
 var current_tier_index: int = 0  # Tier del próximo puzzle
@@ -137,6 +139,7 @@ func reset_state() -> void:
 	credits = BigNumber.zero()
 	lifetime_credits = BigNumber.zero()
 	shop_unlocked = false
+	tutorial_completed = false
 	puzzles_solved = 0
 	active_tier_index = 0
 	current_tier_index = 0
@@ -170,6 +173,14 @@ func reset_state() -> void:
 
 	for id in UPGRADE_DEFS.keys():
 		upgrade_levels[id] = 0
+
+
+## Marca el tutorial del primer puzzle como completado (o salteado) y dispara guardado.
+func complete_tutorial() -> void:
+	if tutorial_completed:
+		return
+	tutorial_completed = true
+	tutorial_completed_changed.emit(true)
 
 
 # --- Logica de los resets (prestige) ---

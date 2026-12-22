@@ -122,15 +122,16 @@ func get_surface_base_y() -> float:
 	return FLOOR_THICKNESS + 0.015
 
 
-## Calcula la posición del próximo slot libre en una grilla interna de 7x4 (hasta 28 piezas).
+## Calcula la posición del próximo slot libre en una grilla interna de 7x4 (hasta 28 piezas),
+## dejando margen suficiente respecto a las paredes altas de la caja para que las pestañas no atraviesen el borde.
 func get_next_slot_world_pos() -> Vector3:
 	var idx: int = stored_pieces.size()
 	var cols: int = 7
 	var rows: int = 4
 	var c: int = idx % cols
 	var r: int = (idx / cols) % rows
-	var inner_w: float = plate_size.x - 1.25
-	var inner_h: float = plate_size.y - 1.15
+	var inner_w: float = maxf(plate_size.x - 2.85, 0.6)
+	var inner_h: float = maxf(plate_size.y - 3.15, 0.5)
 	var fx: float = (float(c) / float(max(cols - 1, 1)) - 0.5) * inner_w
 	var fz: float = (float(r) / float(max(rows - 1, 1)) - 0.5) * inner_h
 	return Vector3(position.x + fx, get_surface_base_y() + float(idx) * 0.0018, position.z + fz)

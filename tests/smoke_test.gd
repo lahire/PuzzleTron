@@ -20,6 +20,7 @@ func _ready() -> void:
 	_test_draradech_meshes()
 	_test_painting_library_no_repeat()
 	await _test_main_scene_full_loop()
+	await _test_tutorial_and_trackpad_ux()
 	_test_save_manager_roundtrip()
 
 	if _failures.is_empty():
@@ -793,9 +794,10 @@ func _test_save_manager_roundtrip() -> void:
 	GameState.owned_helper_palettes[GameCatalog.PaletteId.ASTRAL_CYAN] = true
 	GameState.active_helper_palette = GameCatalog.PaletteId.ASTRAL_CYAN
 
+	GameState.tutorial_completed = true
 	_assert(SaveManager.save_game(test_path), "Fase 2: SaveManager escribe el guardado JSON correctamente")
 	GameState.reset_state()
-	_assert(GameState.credits.is_zero() and GameState.reincarnation_count == 0, "Fase 2: Reset limpia el estado antes de verificar la carga")
+	_assert(GameState.credits.is_zero() and GameState.reincarnation_count == 0 and not GameState.tutorial_completed, "Fase 2: Reset limpia el estado antes de verificar la carga")
 	_assert(SaveManager.load_game(test_path), "Fase 2: SaveManager carga el guardado JSON correctamente")
 
 	_assert(GameState.credits.exponent == 14 and absf(GameState.credits.mantissa - 4.25) < 0.01, "Fase 2: Guardar/Cargar preserva Créditos BigNumber (4.25e14)")
@@ -803,5 +805,63 @@ func _test_save_manager_roundtrip() -> void:
 	_assert(GameState.has_research(GameCatalog.ResearchId.BORDER_INTUITION) and GameState.has_research(GameCatalog.ResearchId.TABLE_EXT_1), "Fase 2: Guardar/Cargar preserva Investigaciones completadas")
 	_assert(GameState.reincarnation_count == 2 and GameState.epiphany == 33 and GameState.get_skill_level(GameCatalog.SkillId.GALLERY_MASTERY) == 3, "Fase 2: Guardar/Cargar preserva Potlatch, Epifanía y Habilidades de Prestigio")
 	_assert(GameState.is_painting_solved("mona_test") and GameState.get_painting_seals("mona_test") == 2 and GameState.is_vow_selected(GameCatalog.VowId.BLIND_CANVAS) and GameState.active_table_theme == GameCatalog.ThemeId.ROYAL_AMETHYST and GameState.active_helper_palette == GameCatalog.PaletteId.ASTRAL_CYAN, "Fase 2: Guardar/Cargar preserva Galería, Sellos de Obra Maestra, Votos y Cosméticos")
+	_assert(GameState.tutorial_completed, "UX: Guardar/Cargar preserva el estado tutorial_completed")
 
 	SaveManager.delete_save(test_path)
+
+
+func _test_tutorial_and_trackpad_ux() -> void:
+	GameState.reset_state()
+	var main_scene: PackedScene = load("res://scenes/main.tscn")
+	var main_inst: Node = main_scene.instantiate()
+	add_child(main_inst)
+	await get_tree().process_frame
+	await get_tree().process_frame
+
+	var board: PuzzleBoard = main_inst.get_node("PuzzleBoard")
+	var hud: HUD = main_inst.get_node("CanvasLayer/HUD")
+	var tut: TutorialOverlay = hud.tutorial_overlay
+
+	_assert(tut != null and tut.is_card_visible() and tut.current_step == TutorialOverlay.Step.DRAG_PIECE, "UX: El tutorial arranca visible en el Paso 1 (arrastrar pieza) en una partida nueva")
+	_assert(tut._card.size.y < 240.0, "UX: La tarjeta del tutorial mantiene altura compacta sin estirarse verticalmente")
+
+	# 1. Presionar R mientras se apunta/arrastra una pieza la rota 45° horario
+	var p: PuzzlePiece = board.pieces[0]
+	p.flip_instant_face_up()
+	p.cluster.place_singleton_at(p, Vector3(14.0, 0.035, 9.0), 0.0)
+	board._hovered_piece = p
+	var key_r := InputEventKey.new()
+	key_r.keycode = KEY_R
+	key_r.pressed = true
+	board._handle_key_input(key_r)
+	_assert(absf(wrapf(p.cluster.target_rotation_rad - PuzzleBoard.ROTATE_STEP_RAD, -PI, PI)) < 0.001, "UX: Presionar la tecla R rota la pieza 45° horario")
+
+	# 2. Soltar una pieza rotada sobre la base de la caja conserva su rotación (sin resetear a 0°)
+	p.cluster.place_singleton_at(p, board.puzzle_box_bottom.position, PI * 0.5)
+	board._begin_drag_cluster(p, Vector2(100.0, 100.0))
+	board._piece_drag_moved = true
+	p.cluster.place_singleton_at(p, board.puzzle_box_bottom.position, PI * 0.5)
+	board._end_drag_cluster()
+	_assert(p.current_plate == board.puzzle_box_bottom and absf(wrapf(p.cluster.rotation_rad - PI * 0.5, -PI, PI)) < 0.001, "UX: Soltar una pieza rotada en la base de la caja conserva su rotación")
+
+	# 3. Progresión completa del tutorial paso a paso (incluyendo 0/3 -> 3/3 flips reales) hasta desbloquear la tienda
+	board.player_dragged_piece.emit()
+	_assert(tut.current_step == TutorialOverlay.Step.ROTATE_PIECE, "UX: Arrastrar una pieza avanza el tutorial al Paso 2 (rotar)")
+	board.player_rotated_piece.emit()
+	_assert(tut.current_step == TutorialOverlay.Step.FLIP_PIECE and tut._progress_lbl.visible and tut._progress_lbl.text == "0/3 pieces flipped", "UX: Rotar una pieza avanza al Paso 3 mostrando '0/3 pieces flipped'")
+	var flipped_ok: bool = board.pieces[1].toggle_flip()
+	_assert(flipped_ok, "UX: toggle_flip() devuelve true al iniciar la animación de volteo")
+	board.player_flipped_piece.emit()
+	board.player_flipped_piece.emit()
+	_assert(tut.current_step == TutorialOverlay.Step.FLIP_PIECE and tut._progress_lbl.text == "2/3 pieces flipped", "UX: Voltear 2 piezas actualiza el progreso a '2/3 pieces flipped'")
+	board.player_flipped_piece.emit()
+	_assert(tut.current_step == TutorialOverlay.Step.BOX_AND_TRAY, "UX: Voltear 3 piezas avanza el tutorial al Paso 4 (caja y bandeja)")
+	board.player_dropped_piece_in_plate.emit()
+	_assert(tut.current_step == TutorialOverlay.Step.WAITING_FOR_SHOP and not tut.is_card_visible(), "UX: Tras el Paso 4 el tutorial espera en silencio a desbloquear la tienda")
+	GameState.add_credits(BigNumber.from_float(10.0))
+	_assert(tut.current_step == TutorialOverlay.Step.AUTOMATION_OPEN and tut.is_card_visible(), "UX: Al desbloquear la tienda aparece el mensaje final de automatización")
+	tut.complete_and_close()
+	_assert(GameState.tutorial_completed and not tut.is_card_visible(), "UX: Cerrar el mensaje final marca tutorial_completed y oculta el overlay")
+
+	main_inst.queue_free()
+	await get_tree().process_frame

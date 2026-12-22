@@ -1,7 +1,7 @@
 ## El tablero principal donde ocurre todo el armado del puzzle.
 ## - Spawn de piezas distribuidas en el plano de manera random (~50% boca abajo según tier/upgrades).
 ## - Evento doble click para dar vuelta la pieza.
-## - Rotación de la pieza con mouse wheel o teclas Q/E (pasos de 45 grados).
+## - Rotación de la pieza con tecla R (o Q/E) y mouse wheel mientras arrastrás (pasos de 45 grados).
 ## - Un poco de autoaim inspirado en Doom para encajar piezas que están muy cerca de estar ok.
 ## - El cluster más grande de piezas queda en el medio; si el user lo toca, la automatización no lo mueve tanto.
 ## - Soporta shuffle de piezas sueltas, highlight de piezas dadas vuelta, sorting trays y caja de referencia.
@@ -11,12 +11,17 @@ extends Node3D
 signal connection_made_at(world_pos: Vector3, reward: BigNumber, by_player: bool)
 signal board_rebuilt(cols: int, rows: int)
 signal box_reference_toggled()
+signal player_dragged_piece()
+signal player_rotated_piece()
+signal player_flipped_piece()
+signal player_dropped_piece_in_plate()
 
 const TABLE_SIZE: Vector2 = Vector2(46.0, 30.0)
 const STARTER_ANCHOR: Vector3 = Vector3(-0.8, 0.0, 0.0)
 const BASE_PUZZLE_WIDTH: float = 13.0
 const FACE_DOWN_RATIO: float = 0.50
 const DOUBLE_CLICK_MS: int = 380
+const DRAG_MOVE_THRESHOLD_PX: float = 12.0
 const ROTATE_STEP_RAD: float = PI / 4.0      # 45 grados por paso
 const AUTO_AIM_ROT_TOL_RAD: float = 0.88     # autoaim ~50 grados
 const NEIGHBOR_OFFSETS: Array[Vector2i] = [
@@ -28,6 +33,7 @@ const NEIGHBOR_OFFSETS: Array[Vector2i] = [
 const KEY_ROT_SIGNS: Dictionary = {
 	KEY_Q: -1.0,
 	KEY_E: 1.0,
+	KEY_R: 1.0,
 }
 
 var _piece_shader: Shader = preload("res://shaders/jigsaw_piece.gdshader")
@@ -78,6 +84,8 @@ var _drag_plate_offset: Vector3 = Vector3.ZERO
 var _drag_box_offset: Vector3 = Vector3.ZERO
 var _last_click_piece: PuzzlePiece = null
 var _last_click_time_ms: int = -10000
+var _piece_drag_start_screen: Vector2 = Vector2.ZERO
+var _piece_drag_moved: bool = false
 var _last_box_click_time_ms: int = -10000
 var _box_drag_start_screen: Vector2 = Vector2.ZERO
 var _box_drag_moved: bool = false
@@ -351,6 +359,7 @@ func start_new_puzzle(image: Image, p_cols: int, p_rows: int) -> void:
 	_suppress_box_os_dbl = false
 	_hovered_piece = null
 	_last_click_piece = null
+	_piece_drag_moved = false
 	main_blob = null
 	main_blob_player_anchored = false
 
@@ -945,6 +954,14 @@ func _handle_key_input(key_event: InputEventKey) -> void:
 		set_highlight_facedown(key_event.pressed)
 		get_viewport().set_input_as_handled()
 		return
+	if key_event.pressed and key_event.keycode == KEY_F:
+		var flip_target: PuzzlePiece = _hovered_piece
+		if flip_target == null and _dragged_cluster != null and _dragged_cluster.is_singleton():
+			flip_target = _dragged_cluster.pieces[0]
+		if is_instance_valid(flip_target) and flip_target.toggle_flip():
+			player_flipped_piece.emit()
+		get_viewport().set_input_as_handled()
+		return
 	var dir_sign: float = float(KEY_ROT_SIGNS.get(key_event.keycode, 0.0))
 	if not key_event.pressed or dir_sign == 0.0:
 		return
@@ -959,6 +976,7 @@ func _handle_key_input(key_event: InputEventKey) -> void:
 	rot_target.rotate_by(dir_sign * ROTATE_STEP_RAD, pivot)
 	if rot_target == main_blob and rot_target.size() > 1:
 		main_blob_player_anchored = true
+	player_rotated_piece.emit()
 	get_viewport().set_input_as_handled()
 
 
@@ -966,6 +984,7 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 	if _dragged_cluster != null and mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
 		var dir_sign: float = -1.0 if mb.button_index == MOUSE_BUTTON_WHEEL_UP else 1.0
 		_dragged_cluster.rotate_by(dir_sign * ROTATE_STEP_RAD, _drag_last_table_pt)
+		player_rotated_piece.emit()
 		get_viewport().set_input_as_handled()
 		return
 	if mb.button_index != MOUSE_BUTTON_LEFT:
@@ -995,7 +1014,8 @@ func _handle_left_press(mb: InputEventMouseButton) -> void:
 		var now_ms: int = Time.get_ticks_msec()
 		if hit_piece == _last_click_piece and (now_ms - _last_click_time_ms) <= DOUBLE_CLICK_MS:
 			# El flip es un toggle, por si queres poner una pieza boca abajo de nuevo (es una tecnica)
-			hit_piece.toggle_flip()
+			if hit_piece.toggle_flip():
+				player_flipped_piece.emit()
 			_last_click_piece = null
 			get_viewport().set_input_as_handled()
 			return
@@ -1033,6 +1053,12 @@ func _handle_left_press(mb: InputEventMouseButton) -> void:
 
 func _handle_mouse_motion(motion: InputEventMouseMotion) -> void:
 	if _dragged_cluster != null:
+		if not _piece_drag_moved:
+			if motion.position.distance_to(_piece_drag_start_screen) <= DRAG_MOVE_THRESHOLD_PX:
+				return
+			_piece_drag_moved = true
+			_drag_last_table_pt = _screen_to_table(motion.position)
+			player_dragged_piece.emit()
 		var table_pt: Vector3 = _screen_to_table(motion.position)
 		var delta_xz := Vector3(table_pt.x - _drag_last_table_pt.x, 0.0, table_pt.z - _drag_last_table_pt.z)
 		_drag_last_table_pt = table_pt
@@ -1071,6 +1097,8 @@ func _begin_drag_cluster(piece: PuzzlePiece, screen_pos: Vector2) -> void:
 		p.is_sorted_in_pile = false
 
 	_dragged_cluster = cl
+	_piece_drag_start_screen = screen_pos
+	_piece_drag_moved = false
 	_dragged_cluster.set_dragged(true)
 	if cl == main_blob and cl.size() > 1:
 		main_blob_player_anchored = true
@@ -1082,7 +1110,7 @@ func _begin_drag_cluster(piece: PuzzlePiece, screen_pos: Vector2) -> void:
 	SfxSynth.play("pickup", 0.08)
 
 
-## Suelta el cluster arrastrado: primero intenta encajarlo con vecinos; si es pieza suelta y cae en un tray, la guarda.
+## Suelta el cluster arrastrado: primero intenta encajarlo con vecinos; si es pieza suelta y cae en un tray, conserva su rotación.
 func _end_drag_cluster() -> void:
 	var cl: PuzzleCluster = _dragged_cluster
 	_dragged_cluster = null
@@ -1090,6 +1118,9 @@ func _end_drag_cluster() -> void:
 		return
 
 	cl.set_dragged(false)
+	var was_dragged: bool = _piece_drag_moved
+	_piece_drag_moved = false
+
 	var merges: int = try_snap_cluster(cl, true)
 	if merges > 0:
 		return
@@ -1099,8 +1130,11 @@ func _end_drag_cluster() -> void:
 		var plate: SortingPlate = find_plate_for_drop(piece.position)
 		if plate != null:
 			var slot_pos: Vector3 = plate.get_next_slot_world_pos()
-			cl.place_singleton_at(piece, slot_pos, 0.0)
+			# Conservamos cl.target_rotation_rad al guardar en un tray para que no funcione como "enderezador gratis".
+			cl.place_singleton_at(piece, slot_pos, cl.target_rotation_rad)
 			plate.add_piece(piece)
+			if was_dragged:
+				player_dropped_piece_in_plate.emit()
 			SfxSynth.play("drop", 0.05)
 			return
 

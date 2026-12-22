@@ -9,6 +9,7 @@ Contiene toda la interfaz 2D superpuesta sobre el tablero 3D (`CanvasLayer`), co
 | [`hud.gd`](hud.gd) | `HUD`: barra superior de créditos, tasa `Cr/s`, progreso `%`, Epifanía y botón de Galería; dock inferior (título, selector de tier, pausa/1x/2x, controles de automatización); referencia flotante arrastrable y popups `+Cr`. |
 | [`shop_sidebar.gd`](shop_sidebar.gd) | `ShopSidebar`: panel lateral colapsable de `360px` con 4 pestañas progresivas: **Shop** (tiers, ayudantes y mesas), **Study** (*Play-Vows* + investigaciones), **Potlatch** (reencarnación y árbol de Epifanía) y **Style** (temas de mesa, paletas y guardado). |
 | [`gallery_modal.gd`](gallery_modal.gd) | `GalleryModal`: ventana modal con la colección permanente de pinturas; muestra obras desbloqueadas con sus sellos y emite `replay_painting_requested` para rejugarlas en modo manual. |
+| [`tutorial_overlay.gd`](tutorial_overlay.gd) | `TutorialOverlay`: tarjetas interactivas paso a paso para el primer puzzle (arrastrar, rotar con tap/teclas, voltear, caja/bandeja y cierre al abrir la tienda), persistidas en `GameState.tutorial_completed`. |
 
 ## Decisiones de diseño ("¿Por qué así y no de la forma obvia?")
 

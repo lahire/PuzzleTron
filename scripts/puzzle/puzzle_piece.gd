@@ -130,17 +130,19 @@ func trigger_snap_flash() -> void:
 
 
 ## Alterna entre cara arriba y cara abajo con animación de giro.
+## Devuelve `true` si realmente inició el giro (OJO: `is_face_down` recién cambia a mitad de la animación en `_process`).
 ## Si la pieza ya está pegada a un cluster de 2+, bloquea darla vuelta boca abajo.
-func toggle_flip() -> void:
+func toggle_flip() -> bool:
 	if _flip_progress >= 0.0:
-		return
+		return false
 	if (not is_face_down) and is_in_connected_cluster():
 		# No dar vuelta por accidente una pieza que ya forma parte de un cluster conectado
-		return
+		return false
 	_flip_target_face_down = not is_face_down
 	_flip_progress = 0.0
 	_flip_midpoint_done = false
 	wake_animation()
+	return true
 
 
 ## Da vuelta la pieza boca arriba con animación (usado por bots/herramientas de automatización).

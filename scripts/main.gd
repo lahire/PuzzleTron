@@ -32,7 +32,27 @@ func _ready() -> void:
 
 	# Conectamos las señales entre sistemas y UI; cada módulo dispara eventos sin conocer al resto.
 	puzzle_board.connection_made_at.connect(_on_connection_made)
-	puzzle_board.box_reference_toggled.connect(func(): hud.toggle_reference_overlay())
+	puzzle_board.box_reference_toggled.connect(func():
+		hud.toggle_reference_overlay()
+		if hud.tutorial_overlay != null:
+			hud.tutorial_overlay.notify_box_or_tray_used()
+	)
+	puzzle_board.player_dragged_piece.connect(func():
+		if hud.tutorial_overlay != null:
+			hud.tutorial_overlay.notify_piece_dragged()
+	)
+	puzzle_board.player_rotated_piece.connect(func():
+		if hud.tutorial_overlay != null:
+			hud.tutorial_overlay.notify_piece_rotated()
+	)
+	puzzle_board.player_flipped_piece.connect(func():
+		if hud.tutorial_overlay != null:
+			hud.tutorial_overlay.notify_piece_flipped()
+	)
+	puzzle_board.player_dropped_piece_in_plate.connect(func():
+		if hud.tutorial_overlay != null:
+			hud.tutorial_overlay.notify_box_or_tray_used()
+	)
 
 	GameState.upgrade_purchased.connect(_on_upgrade_purchased)
 	GameState.tier_unlocked.connect(_on_tier_unlocked)
@@ -61,6 +81,8 @@ func _ready() -> void:
 	agent_manager.sync_agents()
 	hall_manager.sync_hall_tables()
 	shop_sidebar.refresh_all()
+	if hud.tutorial_overlay != null:
+		hud.tutorial_overlay.sync_with_game_state()
 
 	_start_next_painting()
 
@@ -177,6 +199,8 @@ func _on_reset_save_requested() -> void:
 	shop_sidebar.refresh_all()
 	hud._refresh_counters()
 	hud._refresh_automation_buttons()
+	if hud.tutorial_overlay != null:
+		hud.tutorial_overlay.sync_with_game_state()
 	table_camera.reset_view()
 	_start_next_painting()
 

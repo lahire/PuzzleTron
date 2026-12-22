@@ -47,6 +47,7 @@ var _ref_drag_offset: Vector2 = Vector2.ZERO
 const COUNTER_THROTTLE_SEC: float = 0.10
 
 var _popup_layer: Control
+var tutorial_overlay: TutorialOverlay
 var _camera: Camera3D
 var _total_catalog_count: int = 0
 var _cps_refresh_accum: float = 0.0
@@ -70,6 +71,10 @@ func _ready() -> void:
 	_build_bottom_dock()
 	_build_completion_toast()
 	_build_reference_overlay()
+
+	tutorial_overlay = TutorialOverlay.new()
+	tutorial_overlay.name = "TutorialOverlay"
+	add_child(tutorial_overlay)
 
 	# Las señales de alta frecuencia (créditos y progreso por pieza) solo marcan `_counters_dirty`
 	# para agrupar los refrescos en `_process` y no recalcular texto en cada encastre.
