@@ -22,6 +22,7 @@ func _ready() -> void:
 	GameState.reincarnated.connect(func(_c, _g): _trigger_event_save())
 	GameState.cosmetic_changed.connect(_trigger_event_save)
 	GameState.puzzle_completed.connect(func(_t, _b): _trigger_event_save())
+	GameState.tutorial_completed_changed.connect(func(_c): _trigger_event_save())
 
 
 func _process(delta: float) -> void:
@@ -46,6 +47,7 @@ func serialize_state() -> Dictionary:
 		"lifetime_m": GameState.lifetime_credits.mantissa,
 		"lifetime_e": GameState.lifetime_credits.exponent,
 		"shop_unlocked": GameState.shop_unlocked,
+		"tutorial_completed": GameState.tutorial_completed,
 		"puzzles_solved": GameState.puzzles_solved,
 		"current_tier_index": GameState.current_tier_index,
 		"unlocked_tier_max": GameState.unlocked_tier_max,
@@ -79,6 +81,9 @@ func deserialize_state(data: Dictionary) -> bool:
 	GameState.lifetime_credits = _load_bn(data, "lifetime")
 	GameState.shop_unlocked = bool(data.get("shop_unlocked", false))
 	GameState.puzzles_solved = int(data.get("puzzles_solved", 0))
+	# Si cargamos un save viejo que no tenía el campo, evitamos mostrarle el tutorial a alguien que ya avanzó.
+	var default_tut_done: bool = GameState.shop_unlocked or GameState.puzzles_solved > 0
+	GameState.tutorial_completed = bool(data.get("tutorial_completed", default_tut_done))
 	GameState.has_conquered_1000 = bool(data.get("has_conquered_1000", false))
 	GameState.reincarnation_count = int(data.get("reincarnation_count", 0))
 	GameState.epiphany = int(data.get("epiphany", 0))
