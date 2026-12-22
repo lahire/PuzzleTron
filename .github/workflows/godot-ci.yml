@@ -7,7 +7,7 @@ on:
     branches: [ main ]
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
@@ -103,13 +103,19 @@ jobs:
           mkdir -p build/windows
           godot --headless --export-release "Windows Desktop" build/windows/puzzletron.exe
 
-      - name: Upload desktop artifacts
-        uses: actions/upload-artifact@v4
+      - name: Package desktop builds
+        run: |
+          (cd build/linux && zip -r ../puzzletron-linux.zip .)
+          (cd build/windows && zip -r ../puzzletron-windows.zip .)
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
-          name: puzzletron-desktop-builds
-          path: |
-            build/linux
-            build/windows
+          tag_name: latest
+          name: Latest Build
+          files: |
+            build/puzzletron-linux.zip
+            build/puzzletron-windows.zip
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
