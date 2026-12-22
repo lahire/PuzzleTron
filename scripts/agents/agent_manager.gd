@@ -1,8 +1,8 @@
 class_name AgentManager
 extends Node3D
 
-## Spawns, resizes (including shrinking cleanly on Reincarnation!), and re-tints
-## Auto-Cursors, Color Sorters, and Piece Flippers.
+## Administra el ciclo de vida de los agentes autónomos 3D en la mesa (`AutoCursor`, `ColorSorter` y `PieceFlipper`):
+## los instancia, ajusta su cantidad (incluso achicando limpio tras una Reencarnación) y actualiza sus paletas cosméticas.
 
 var board: PuzzleBoard
 var cursors: Array[AutoCursor] = []
@@ -10,6 +10,7 @@ var sorters: Array[ColorSorter] = []
 var flippers: Array[PieceFlipper] = []
 
 
+## Vincula el `PuzzleBoard`, conecta las señales globales de automatización/cosméticos y sincroniza la cantidad inicial de agentes.
 func setup(puzzle_board: PuzzleBoard) -> void:
 	board = puzzle_board
 	if not GameState.automation_paused_changed.is_connected(_on_automation_paused_changed):
@@ -25,6 +26,7 @@ func _on_automation_paused_changed(paused: bool) -> void:
 
 
 func _refresh_all_cosmetics() -> void:
+	# Chequeamos is_instance_valid() porque un nodo liberado con queue_free() sigue siendo inválido recién al final del frame.
 	for c in cursors:
 		if is_instance_valid(c):
 			c.refresh_cosmetic_colors()
@@ -36,10 +38,12 @@ func _refresh_all_cosmetics() -> void:
 			f.refresh_cosmetic_colors()
 
 
+## Iguala los nodos activos de cada tipo de agente con el nivel actual de su mejora en `GameState`.
 func sync_agents() -> void:
 	if board == null:
 		return
 
+	# Primero podamos si sobran (pasa al Reencarnar o resetear el save); reset_for_new_board() suelta piezas reservadas antes del queue_free().
 	var target_cursors: int = GameState.get_upgrade_level("auto_cursor")
 	while cursors.size() > target_cursors:
 		var old_c: AutoCursor = cursors.pop_back()
@@ -55,6 +59,7 @@ func sync_agents() -> void:
 		c.setup_cursor(board, start_pos, idx)
 		cursors.append(c)
 
+	# Los Color Sorters arrancan ordenados en columnas sobre el lateral derecho de la mesa (clamp evita que caigan afuera).
 	var target_sorters: int = GameState.get_upgrade_level("color_sorter")
 	while sorters.size() > target_sorters:
 		var old_s: ColorSorter = sorters.pop_back()
@@ -71,6 +76,7 @@ func sync_agents() -> void:
 		s.setup_sorter(board, start_pos)
 		sorters.append(s)
 
+	# Los Piece Flippers arrancan espejo sobre el lateral izquierdo de la mesa.
 	var target_flippers: int = GameState.get_upgrade_level("piece_flipper")
 	while flippers.size() > target_flippers:
 		var old_f: PieceFlipper = flippers.pop_back()
@@ -88,6 +94,7 @@ func sync_agents() -> void:
 		flippers.append(f)
 
 
+## Libera reservas y reinicia el estado interno de todos los agentes antes de armar un tablero nuevo o pausar la automatización.
 func reset_all_agents_for_new_board() -> void:
 	for c in cursors:
 		if is_instance_valid(c):

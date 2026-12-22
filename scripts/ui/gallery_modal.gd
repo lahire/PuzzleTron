@@ -1,10 +1,10 @@
+## Modal de galería de arte jugable para Puzzletron:
+## - Las pinturas resueltas desbloquean su miniatura, metadata, sellos Master-Piece y un botón "Replay (Manual)".
+## - Las obras todavía sin completar quedan ocultas/bloqueadas ("???") hasta resolverlas.
+## - Rejugar un cuadro desde la galería arranca en Modo Manual (helpers pausados), aunque podés reactivarlos en cualquier momento.
+## - Toda la UI se arma de forma procedural en código para mantener el estilo visual centralizado sin depender de escenas `.tscn`.
 class_name GalleryModal
 extends Control
-
-## Playable Art Gallery modal for Puzzletron.
-## - Solved paintings unlock their thumbnail, metadata, and a "Replay (Manual)" button
-## - Unsolved paintings remain hidden/locked ("???") until completed
-## - Replaying a painting from the Gallery starts in Manual Mode (helpers paused), toggleable anytime.
 
 signal replay_painting_requested(painting_id: String)
 
@@ -18,10 +18,12 @@ var _filter_solved_btn: Button
 var _show_solved_only: bool = false
 
 
+## Configura el modal a pantalla completa, lo deja oculto por defecto con prioridad alta (`z_index`) y atrapando clics, y construye la UI.
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	visible = false
 	z_index = 40
+	# MOUSE_FILTER_STOP evita que los clics dentro del modal atraviesen hacia las piezas 3D de la mesa.
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_ui()
 
@@ -30,6 +32,7 @@ func set_library(lib: PaintingLibrary) -> void:
 	_library = lib
 
 
+## Abre el modal y regenera la grilla para reflejar las obras desbloqueadas hasta este momento.
 func open_gallery() -> void:
 	visible = true
 	_rebuild_grid()
@@ -43,6 +46,7 @@ func is_open() -> bool:
 	return visible
 
 
+## Cierra la galería al apretar `ESC` y consume el evento para no disparar otros atajos detrás del modal.
 func _unhandled_input(event: InputEvent) -> void:
 	if not visible:
 		return
@@ -51,6 +55,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Construye por código el fondo oscurecido, el marco principal, la cabecera con filtros y la grilla scrolleable de 4 columnas.
 func _build_ui() -> void:
 	_backdrop = ColorRect.new()
 	_backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -77,7 +82,7 @@ func _build_ui() -> void:
 	vb.add_theme_constant_override("separation", 12)
 	_panel.add_child(vb)
 
-	# Header bar
+	# Barra de cabecera con título, contador y filtros
 	var header := HBoxContainer.new()
 	header.add_theme_constant_override("separation", 10)
 	vb.add_child(header)
@@ -123,6 +128,7 @@ func _build_ui() -> void:
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	# Solo scroll vertical: las tarjetas se reparten el ancho disponible en 4 columnas.
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	vb.add_child(scroll)
 
@@ -134,6 +140,8 @@ func _build_ui() -> void:
 	scroll.add_child(_grid)
 
 
+## Limpia la grilla actual y vuelve a armar las tarjetas según `GameState.solved_paintings` y el filtro elegido.
+## Por qué ordena primero las resueltas: así tu colección desbloqueada queda siempre visible arriba sin tener que scrollear entre candados.
 func _rebuild_grid() -> void:
 	if _grid == null:
 		return
@@ -169,7 +177,7 @@ func _rebuild_grid() -> void:
 		_grid.add_child(empty_lbl)
 		return
 
-	# Show unlocked paintings first so your solved collection is immediately visible!
+	# Primero van las pinturas desbloqueadas para que la colección quede a la vista ni bien abrís la galería.
 	for entry in solved_list:
 		_grid.add_child(_make_solved_card(entry))
 
@@ -178,6 +186,7 @@ func _rebuild_grid() -> void:
 			_grid.add_child(_make_hidden_card())
 
 
+## Arma la tarjeta de una obra desbloqueada: miniatura, sellos Master-Piece (si tiene), título, stats y botón de replay manual.
 func _make_solved_card(entry: Dictionary) -> Control:
 	var pid: String = str(entry.get("id", entry.get("filename", "")))
 	var stats: Dictionary = GameState.solved_paintings.get(pid, {"solve_count": 1, "best_pieces": 50, "masterpiece_seals": 0})
@@ -241,6 +250,7 @@ func _make_solved_card(entry: Dictionary) -> Control:
 	return card
 
 
+## Arma una tarjeta bloqueada genérica para obras pendientes sin spoilear título ni imagen.
 func _make_hidden_card() -> Control:
 	var card := PanelContainer.new()
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -277,11 +287,13 @@ func _make_hidden_card() -> Control:
 func _make_btn(txt: String, bg: Color) -> Button:
 	var b := Button.new()
 	b.text = txt
+	# FOCUS_NONE evita que atajos de teclado como Space o Tab disparen botones del modal por accidente.
 	b.focus_mode = Control.FOCUS_NONE
 	_style_btn(b, bg, false)
 	return b
 
 
+## Aplica estilos `StyleBoxFlat` (normal, hover y pressed) resaltando el borde cuando el botón/filtro está activo.
 func _style_btn(b: Button, bg: Color, active: bool) -> void:
 	var n := StyleBoxFlat.new()
 	n.bg_color = bg

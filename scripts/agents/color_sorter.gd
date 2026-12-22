@@ -1,8 +1,12 @@
+## Agente clasificador visible: junta piezas sueltas boca arriba y las lleva primero
+## a un `SortingPlate` compatible (si hay espacio) o, si no, a la pila de color sobre la mesa.
+##
+## Máquina de estados (FSM) en modo físico:
+## `IDLE` (busca pieza sin clasificar o vuelve a `_home_pos`) -> `SEEKING` (viaja y reserva `target_piece`)
+## -> `CARRYING` (la levanta, re-chequea destino por si el plato se llenó en el camino y la deposita)
+## -> `COOLDOWN` (espera breve antes de volver a `IDLE`).
 class_name ColorSorter
 extends TableAgent
-
-## Visible sorting attendant with high-speed Blink-Teleport mode.
-## Gathers face-up loose pieces into matching movable Sorting Plates or hue-grouped piles.
 
 enum State { IDLE, SEEKING, CARRYING, COOLDOWN }
 
@@ -70,6 +74,10 @@ func _process(delta: float) -> void:
 			_step_cooldown(dt)
 
 
+## Modo Blink-Teleport del clasificador: reemplaza el viaje continuo (`SEEKING`/`CARRYING`)
+## por teletransportes temporizados cuando hay muchos helpers en mesa.
+## Así evitamos mover decenas de piezas por frame y mantenemos buen FPS, respetando `overclocked_blink`
+## y la prioridad de `SortingPlate` sobre las pilas sueltas.
 func _process_teleport_mode(dt: float, speed_mult: float) -> void:
 	if held_piece != null or target_piece != null:
 		release_all_reservations()
@@ -153,6 +161,8 @@ func _step_cooldown(dt: float) -> void:
 		_state = State.IDLE
 
 
+## Si el plato elegido se llenó mientras viajábamos hacia él, busca otro plato libre del mismo tono
+## o cae a la pila de color en la mesa antes de soltar la pieza.
 func _refresh_carry_destination() -> void:
 	if _dest_plate == null or not is_instance_valid(_dest_plate):
 		return
@@ -182,6 +192,7 @@ func _finish_carrying_drop() -> void:
 
 
 func _place_piece_at_xz(piece: PuzzlePiece, dest: Vector3) -> void:
+	# Si es singleton, usa place_singleton_at para re-sincronizar origin_world_pos y evitar el bug del vacío
 	if piece.cluster != null and piece.cluster.is_singleton():
 		piece.cluster.place_singleton_at(piece, dest, 0.0)
 	else:

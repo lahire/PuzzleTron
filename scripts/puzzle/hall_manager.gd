@@ -1,12 +1,13 @@
+## Gestor de las mesas del Hall (salón de galería que rodea a la mesa principal).
+## Una vez que se entra en la automation zone, permite expandir el multiverso puzzle
+## creando hasta 8 HallTables en grilla 3x3 alrededor que muestran cuadros ya armados
+## y generan créditos pasivos.
+## TODO: Animar cambios de puzzles.
 class_name HallManager
 extends Node3D
 
 # El Hall
 #una vez que se entra en el automation zone, esto es para expandir mesas en el multiverso puzzle
-
-## - Limite actual 8  HallTables creados en grilla alrededor
-## TODO: Animar cambios de puzzles
-## - Genera creditos pasivos
 
 var _library: PaintingLibrary
 var _camera: TableCamera
@@ -14,16 +15,16 @@ var _hall_root: Node3D
 var hall_tables: Array[HallTable] = []
 var _passive_accum: float = 0.0
 
-# 8 spacious architectural slots framing Table #1 in the 3x3 surrounding gallery hall
+# 8 espacios amplios alrededor de la Mesa #1 formando la grilla 3x3 del hall
 const HALL_OFFSETS: Array[Vector2] = [
-	Vector2(-1.0,  0.0), # West
-	Vector2( 1.0,  0.0), # East
-	Vector2( 0.0, -1.0), # North
-	Vector2( 0.0,  1.0), # South
-	Vector2(-1.0, -1.0), # North-West
-	Vector2( 1.0, -1.0), # North-East
-	Vector2(-1.0,  1.0), # South-West
-	Vector2( 1.0,  1.0), # South-East
+	Vector2(-1.0,  0.0), # Oeste
+	Vector2( 1.0,  0.0), # Este
+	Vector2( 0.0, -1.0), # Norte
+	Vector2( 0.0,  1.0), # Sur
+	Vector2(-1.0, -1.0), # Noroeste
+	Vector2( 1.0, -1.0), # Noreste
+	Vector2(-1.0,  1.0), # Suroeste
+	Vector2( 1.0,  1.0), # Sureste
 ]
 
 
@@ -39,12 +40,15 @@ func _ready() -> void:
 	GameState.painting_info_changed.connect(func(_t, _a, _s): refresh_hall_paintings())
 
 
+## Conecta la librería de pinturas y la cámara principal, y sincroniza las mesas visibles del hall.
 func setup(library: PaintingLibrary, cam: TableCamera) -> void:
 	_library = library
 	_camera = cam
 	sync_hall_tables()
 
 
+## Ajusta la cantidad, posición y tamaño de las HallTable para que coincidan con el estado actual.
+## También le avisa a la cámara para ampliar o contraer los límites de paneo.
 func sync_hall_tables() -> void:
 	var desired: int = GameState.get_visible_hall_table_count()
 	var table_sz: Vector2 = GameState.get_table_dimensions()
@@ -84,6 +88,7 @@ func _apply_theme_to_hall() -> void:
 			ht.apply_theme_colors()
 
 
+## Asigna miniaturas de la galería a cada mesa del hall para que exhiban cuadros armados.
 func refresh_hall_paintings() -> void:
 	if _library == null or hall_tables.is_empty():
 		return
@@ -132,5 +137,5 @@ func _process(delta: float) -> void:
 		var earned: BigNumber = hall_cps.mul_float(_passive_accum).floor_bn()
 		_passive_accum = 0.0
 		if not earned.is_zero():
-			# Pass from_automation=false so get_credits_per_sec() does not double-count exact hall_cps
+			# OJO: pasamos from_automation=false para que get_credits_per_sec() no cuente doble el hall_cps exacto
 			GameState.add_credits(earned, false)

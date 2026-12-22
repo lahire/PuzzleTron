@@ -1,6 +1,7 @@
 extends Node3D
 
-##Main 
+## Escena raíz del juego (`Main`): coordina el tablero, la cámara, el salón, los agentes,
+## la biblioteca de pinturas, el HUD, la tienda y la galería sin meter lógica de reglas en la UI.
 
 const AUTO_ADVANCE_DELAY_SEC: float = 1.0
 
@@ -16,8 +17,9 @@ const AUTO_ADVANCE_DELAY_SEC: float = 1.0
 var _auto_advance_pending: bool = false
 
 
+## Inicializa las dependencias en orden, conecta las señales de `GameState`/UI y sincroniza el mundo antes de lanzar el primer cuadro.
 func _ready() -> void:
-	# Restore save game, if present
+	# Carga la partida guardada si existe (OJO: tiene que ir antes de sincronizar la escena para no pisar el save con valores default).
 	if SaveManager.auto_save_enabled:
 		SaveManager.load_game()
 
@@ -28,6 +30,7 @@ func _ready() -> void:
 	agent_manager.setup(puzzle_board)
 	hall_manager.setup(painting_library, table_camera)
 
+	# Conectamos las señales entre sistemas y UI; cada módulo dispara eventos sin conocer al resto.
 	puzzle_board.connection_made_at.connect(_on_connection_made)
 	puzzle_board.box_reference_toggled.connect(func(): hud.toggle_reference_overlay())
 
@@ -50,7 +53,7 @@ func _ready() -> void:
 	gallery_modal.replay_painting_requested.connect(_on_replay_from_gallery)
 	shop_sidebar.request_reset_save.connect(_on_reset_save_requested)
 
-	# Sincroniza el mundo
+	# Sincroniza el estado visual de la mesa, los agentes, el salón y la tienda con lo que cargó GameState.
 	puzzle_board.apply_table_theme()
 	puzzle_board.apply_table_size()
 	puzzle_board.sync_sorting_plates(
@@ -68,12 +71,13 @@ func _start_next_painting() -> void:
 
 
 func _on_replay_from_gallery(painting_id: String) -> void:
-	# Si haces replay de un puzzle desde la galería asumir modo manual
+	# Si elegís rejugar un cuadro desde la galería, pausamos la automatización para jugarlo a mano.
 	GameState.set_automation_paused(true)
 	var entry: Dictionary = painting_library.get_painting_by_id(painting_id)
 	_launch_painting_entry(entry)
 
 
+## Limpia el toast anterior, actualiza la metadata de la obra en `GameState` y dispara la construcción del tablero.
 func _launch_painting_entry(entry: Dictionary) -> void:
 	_auto_advance_pending = false
 	hud.hide_completion_toast()
@@ -89,8 +93,9 @@ func _launch_painting_entry(entry: Dictionary) -> void:
 	_build_board_for_current_tier(entry["image"])
 
 
+## Arma el tablero para el tier elegido, resetea los agentes y aplica los votos activos (como `blind_canvas`).
 func _build_board_for_current_tier(img: Image) -> void:
-	# Renderiza el puzzle en la mesa
+	# Importante: reiniciamos votos y agentes ANTES de start_new_puzzle para que nadie quede agarrando una pieza vieja que está por borrarse.
 	GameState.active_tier_index = GameState.current_tier_index
 	GameState.begin_puzzle_vows()
 	var tier: Dictionary = GameState.get_tier(GameState.active_tier_index)
@@ -114,11 +119,12 @@ func _on_vows_changed() -> void:
 
 
 func _on_connection_made(world_pos: Vector3, reward: BigNumber, by_player: bool) -> void:
-	# Solo muestra popups cuando hay iteracción humana
+	# Solo mostramos el popup flotante cuando conecta el jugador; si no, los agentes taparían la pantalla de numeritos.
 	if by_player:
 		hud.spawn_credit_popup(world_pos, reward, true)
 
 
+## Sincroniza elementos físicos de la escena cuando sube de nivel una mejora con representación 3D en la mesa.
 func _on_upgrade_purchased(upgrade_id: String, new_level: int) -> void:
 	if upgrade_id == "sorting_plate":
 		puzzle_board.sync_sorting_plates(new_level)
@@ -127,11 +133,13 @@ func _on_upgrade_purchased(upgrade_id: String, new_level: int) -> void:
 
 
 func _on_tier_unlocked(_new_max_tier: int) -> void:
-	# Queue para el proximo puzzle TODO: necesario?
+	# Queda en cola para el próximo puzzle; no cortamos el tablero actual a la mitad (TODO: ver si hace falta avisar acá).
 	pass
 
 
+## Programa el paso automático al siguiente cuadro tras completar el puzzle.
 func _on_puzzle_completed(_tier_index: int, _bonus: BigNumber) -> void:
+	# Flag de guarda para no apilar timers si la señal llegara a dispararse más de una vez.
 	if _auto_advance_pending:
 		return
 	_auto_advance_pending = true
@@ -145,7 +153,9 @@ func _on_auto_advance_timeout() -> void:
 	_start_next_painting()
 
 
+## Reajusta tamaño de mesa, agentes y salón tras una Reencarnación y arranca un cuadro nuevo.
 func _on_reincarnated(_new_count: int, _epiphany_gained: int) -> void:
+	# Cancelamos cualquier auto-avance pendiente para que un timer viejo no pise la partida recién reencarnada.
 	_auto_advance_pending = false
 	puzzle_board.apply_table_size()
 	puzzle_board.sync_sorting_plates(GameState.get_upgrade_level("sorting_plate"))
@@ -155,6 +165,7 @@ func _on_reincarnated(_new_count: int, _epiphany_gained: int) -> void:
 	_start_next_painting()
 
 
+## Borra el guardado y devuelve toda la escena, tienda, contadores y cámara a estado inicial de cero.
 func _on_reset_save_requested() -> void:
 	SaveManager.delete_save()
 	GameState.reset_state()
@@ -171,5 +182,5 @@ func _on_reset_save_requested() -> void:
 
 
 func _on_request_select_tier(tier_idx: int) -> void:
-	# Esperamos el proximo puzzle
+	# No reconstruimos el tablero en el acto: dejamos el tier elegido para el próximo puzzle.
 	GameState.select_tier(tier_idx)

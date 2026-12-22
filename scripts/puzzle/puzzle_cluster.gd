@@ -1,8 +1,12 @@
+## Representa un grupo rígido de 1 o más piezas encastradas que se mueven y rotan juntas.
+## Todas las piezas del cluster comparten un origen virtual `origin_world_pos` (dónde caería la celda `(0, 0)`
+## del cuadro a este ángulo) para garantizar posiciones exactas sin deriva acumulada.
 class_name PuzzleCluster
 extends RefCounted
 
-## Define un cluster de piezas
-
+# Lista estática con solo los clusters que están interpolando rotación en este momento.
+# En tableros de 1,000+ piezas esto evita recorrer 1,000 clusters quietos por frame:
+# cada cluster se anota al empezar a girar y se saca apenas termina.
 static var active_rotating: Array[PuzzleCluster] = []
 
 var cluster_id: int = 0
@@ -82,7 +86,12 @@ func sync_origin_from_piece(p: PuzzlePiece) -> void:
 	origin_world_pos.z = p.position.z - local.y
 
 
-## Un cluster es tratado como una sola pieza
+## Coloca un cluster de 1 sola pieza en `world_xz` con rotación `new_rot_rad` de forma atómica.
+##
+## Por qué existe (el bug de salir volando al vacío):
+## Si movés o rotás la pieza sin recalcular `origin_world_pos` al mismo tiempo, el origen virtual `(0, 0)`
+## queda desfasado en otro lugar/ángulo de la mesa. En el siguiente sync rígido o giro, el offset `(col, row)`
+## se rota respecto a ese origen viejo y la pieza sale disparada fuera de la mesa hacia el vacío.
 func place_singleton_at(piece: PuzzlePiece, world_xz: Vector3, new_rot_rad: float = 0.0) -> void:
 	if piece == null or not is_singleton() or pieces[0] != piece:
 		return
@@ -115,7 +124,7 @@ func translate_xz(delta_xz: Vector3, clamp_x: float = -1.0, clamp_z: float = -1.
 		p.position.z += actual_dz
 
 
-## Rota todo el cluster
+## Rota todo el cluster alrededor de `pivot_xz` sumando `delta_rad` a la rotación objetivo.
 func rotate_by(delta_rad: float, pivot_xz: Vector3, instant: bool = false) -> void:
 	set_rotation_around_pivot(target_rotation_rad + delta_rad, pivot_xz, instant)
 
@@ -227,7 +236,10 @@ func refresh_frontier() -> void:
 				break
 
 
-## fusiona clusters
+## Fusiona `other` dentro de `self` cuando dos piezas/clusters encastran.
+## Primero clava cualquier rotación pendiente, baja `base_y` a `0.012` (para que los bloques armados
+## queden apenas por debajo de piezas sueltas), saca las piezas de cualquier plato/pila,
+## recalcula sus posiciones exactas en la grilla del cluster ganador y actualiza la frontera libre.
 func absorb(other: PuzzleCluster) -> void:
 	if other == self:
 		return

@@ -1,13 +1,12 @@
+## El tablero principal donde ocurre todo el armado del puzzle.
+## - Spawn de piezas distribuidas en el plano de manera random (~50% boca abajo según tier/upgrades).
+## - Evento doble click para dar vuelta la pieza.
+## - Rotación de la pieza con mouse wheel o teclas Q/E (pasos de 45 grados).
+## - Un poco de autoaim inspirado en Doom para encajar piezas que están muy cerca de estar ok.
+## - El cluster más grande de piezas queda en el medio; si el user lo toca, la automatización no lo mueve tanto.
+## - Soporta shuffle de piezas sueltas, highlight de piezas dadas vuelta, sorting trays y caja de referencia.
 class_name PuzzleBoard
 extends Node3D
-
-## El tablero
-## - spawn de piezas distribuidas en el plano de manera random. 50% boca abajo
-## - Evento doble click para darlo vuelta a la pieza
-## - Rotación de la pieza con mouse wheel on click
-## - un poco de autoaim inspirado en el doom para encajar piezas que estan muy cerca de estar ok
-## - El cluster mas grande de piezas queda en el medio. Ademas si el user la toca la automatizacion no la mueve tanto
-## - Botones para shufflear las piezas sueltas y mostrar las que están dadas vueltas
 
 signal connection_made_at(world_pos: Vector3, reward: BigNumber, by_player: bool)
 signal board_rebuilt(cols: int, rows: int)
@@ -18,7 +17,7 @@ const STARTER_ANCHOR: Vector3 = Vector3(-0.8, 0.0, 0.0)
 const BASE_PUZZLE_WIDTH: float = 13.0
 const FACE_DOWN_RATIO: float = 0.50
 const DOUBLE_CLICK_MS: int = 380
-const ROTATE_STEP_RAD: float = PI / 4.0      # 45 degrees por cambio
+const ROTATE_STEP_RAD: float = PI / 4.0      # 45 grados por paso
 const AUTO_AIM_ROT_TOL_RAD: float = 0.88     # autoaim ~50 grados
 const NEIGHBOR_OFFSETS: Array[Vector2i] = [
 	Vector2i(0, -1),
@@ -98,12 +97,12 @@ const PLATE_DEFAULT_SLOTS: Array[Vector3] = [
 ]
 
 const COLOR_PILE_POSITIONS: Array[Vector3] = [
-	Vector3( 12.2, 0.0, -6.5), # 0: Crimson
-	Vector3( 15.2, 0.0, -3.5), # 1: Ochre
-	Vector3( 12.2, 0.0, -0.3), # 2: Emerald
-	Vector3( 15.2, 0.0,  2.9), # 3: Cobalt
-	Vector3( 12.2, 0.0,  6.2), # 4: Amethyst
-	Vector3(-12.5, 0.0,  6.8), # 5: Umber/Neutral
+	Vector3( 12.2, 0.0, -6.5), # 0: Carmesí
+	Vector3( 15.2, 0.0, -3.5), # 1: Ocre
+	Vector3( 12.2, 0.0, -0.3), # 2: Esmeralda
+	Vector3( 15.2, 0.0,  2.9), # 3: Cobalto
+	Vector3( 12.2, 0.0,  6.2), # 4: Amatista
+	Vector3(-12.5, 0.0,  6.8), # 5: Sombra/Neutro
 ]
 
 const ISLAND_ZONES: Array[Vector3] = [
@@ -190,6 +189,8 @@ func is_highlight_facedown_active() -> bool:
 	return _highlight_facedown_active
 
 
+## Redistribuye sobre la mesa las piezas sueltas que no están conectadas ni guardadas en un tray.
+## Si alguna estaba reservada por un bot, la interrumpe primero para que el agente no quede apuntando a la nada.
 func shuffle_unsorted_pieces() -> void:
 	var blob_rect := Rect2()
 	var has_blob: bool = (main_blob != null and main_blob.size() >= 2)
@@ -225,6 +226,8 @@ func _build_table_surface() -> void:
 	_table_mesh = table_furniture.felt_mesh
 
 
+## Adapta el paño/mueble cuando cambia el tamaño de la mesa y re-clampea cajas, trays y piezas sueltas
+## para que nada quede flotando fuera de los bordes.
 func apply_table_size() -> void:
 	var sz: Vector2 = GameState.get_table_dimensions()
 	if table_furniture != null:
@@ -307,6 +310,7 @@ func get_all_plates() -> Array[SortingPlate]:
 	return out
 
 
+## Ajusta la cantidad de sorting trays visibles en sus slots laterales y les asigna los colores del cuadro actual.
 func sync_sorting_plates(desired_count: int) -> void:
 	var target: int = clampi(desired_count, 0, PLATE_DEFAULT_SLOTS.size())
 	while plates.size() > target:
@@ -336,6 +340,8 @@ func _apply_palette_colors_to_plates() -> void:
 			plate.set_palette_color(current_palette_colors[bucket_id])
 
 
+## Limpia el tablero anterior y genera un puzzle nuevo desde cero con la imagen y grilla pedidas.
+## OJO: usa free() inmediato sobre piezas viejas para que sus Area3D no queden fantasma en el mismo frame.
 func start_new_puzzle(image: Image, p_cols: int, p_rows: int) -> void:
 	_dragged_cluster = null
 	_dragged_plate = null
@@ -431,7 +437,7 @@ func start_new_puzzle(image: Image, p_cols: int, p_rows: int) -> void:
 		pieces.append(piece)
 		pieces_by_grid[r * cols + c] = piece
 
-		# Spawn loose pieces with realistic random orientations (multiples of 45 degrees)
+		# Arrancan las piezas sueltas con rotación random realista (múltiplos de 45 grados)
 		var rand_rot: float = float(randi() % 8) * ROTATE_STEP_RAD
 		var cl := PuzzleCluster.new(_next_cluster_id, piece, cell_world_size, rand_rot)
 		_next_cluster_id += 1
@@ -467,6 +473,8 @@ func get_neighbors(p: PuzzlePiece) -> Array[PuzzlePiece]:
 	return p.neighbors
 
 
+## Calcula una posición aleatoria válida dentro de la mesa según la cantidad de piezas.
+## Evita caer debajo de las cajas, dentro de avoid_rect o en el centro (STARTER_ANCHOR), salvo un 10% de chance.
 func get_dispersed_scatter_pos(avoid_rect: Rect2 = Rect2()) -> Vector3:
 	var count_f: float = float(cols * rows)
 	var half_table: Vector2 = GameState.get_table_dimensions() * 0.5
@@ -529,13 +537,14 @@ func get_snap_tolerance() -> float:
 	return maxf(minf(cell_world_size.x, cell_world_size.y) * 0.50, 0.36)
 
 
-## Intenta unir un cluster con otro
+## Intenta unir un cluster con sus vecinos cercanos usando un loop en cadena (si encaja uno, re-chequea).
+## Las piezas boca abajo nunca encajan; el ángulo tiene tolerancia de auto-aim (~50 grados).
 func try_snap_cluster(moving_cluster: PuzzleCluster, by_player: bool) -> int:
 	if moving_cluster == null or moving_cluster.pieces.is_empty():
 		return 0
 	if moving_cluster.is_singleton() and moving_cluster.pieces[0].is_face_down:
 		return 0
-	# Finalize any in-progress smooth rotation so snap check evaluates against the intended orientation
+	# OJO: cerramos cualquier rotación suave en curso para evaluar el encaje contra el ángulo final real
 	moving_cluster.snap_rotation_to_target()
 
 	var tol: float = get_snap_tolerance()
@@ -577,8 +586,8 @@ func try_snap_cluster(moving_cluster: PuzzleCluster, by_player: bool) -> int:
 	return total_merges
 
 
-## merge de clusters
-## Aseguro que el main blob se quede quieto para evitar el telepor del puzzle por toda la mesa
+## Fusiona dos clusters en uno solo, interrumpe reservas de bots, acredita recompensa y chequea fin de puzzle.
+## Asegura que el main_blob (o el bloque más grande) sea el keeper para evitar el teleport del puzzle por toda la mesa.
 func merge_clusters(target_cluster: PuzzleCluster, incoming_cluster: PuzzleCluster, fx_pos: Vector3, by_player: bool) -> PuzzleCluster:
 	if target_cluster == null or incoming_cluster == null or target_cluster == incoming_cluster:
 		return target_cluster
@@ -615,6 +624,8 @@ func merge_clusters(target_cluster: PuzzleCluster, incoming_cluster: PuzzleClust
 	return keeper
 
 
+## Endereza el cluster que absorbe si lo armó un bot o si es una pieza suelta dentro del rango de auto-aim.
+## Si el jugador ya ancló el main_blob, no lo toca para respetar dónde lo dejó.
 func _straighten_keeper_on_merge(keeper: PuzzleCluster, by_player: bool) -> void:
 	# rota y posiciona el cluster principal
 	if keeper == main_blob and main_blob_player_anchored:
@@ -633,6 +644,7 @@ func _update_main_blob_on_merge(keeper: PuzzleCluster, by_player: bool) -> void:
 		main_blob_player_anchored = true
 
 
+## Cierra el puzzle al quedar 1 solo cluster, alinea al centro si el jugador no lo ancló y notifica a GameState.
 func _handle_puzzle_completed(keeper: PuzzleCluster) -> void:
 	_puzzle_done = true
 	# alinea todo el puzzle a menos que el player lo haya tocado
@@ -693,6 +705,8 @@ func find_plate_for_drop(world_pos: Vector3) -> SortingPlate:
 	return null
 
 
+## Elige el mejor sorting tray para una pieza según su hue_bucket (o el menos lleno si no coincide),
+## usando la base de la caja como último fallback gratuito.
 func find_best_plate_for_hue(hue_bucket: int) -> SortingPlate:
 	# Intenta encontrar el mejor sorting plate para una pieza
 	# TODO Mejorar esto es mendio wonky
@@ -717,6 +731,7 @@ func find_best_plate_for_hue(hue_bucket: int) -> SortingPlate:
 	return null
 
 
+## Elige la mejor pieza suelta para el bot Sorter evaluando prioridades por puntaje (menor score gana).
 func get_unsorted_piece_for_sorter(from_pos: Vector3 = Vector3.ZERO) -> PuzzlePiece:
 	var smart_sort: bool = GameState.has_research("precision_sorting")
 	var has_open_plate: bool = is_instance_valid(puzzle_box_bottom) and puzzle_box_bottom.has_space()
@@ -737,6 +752,8 @@ func get_unsorted_piece_for_sorter(from_pos: Vector3 = Vector3.ZERO) -> PuzzlePi
 	return best_piece
 
 
+## Puntúa una pieza candidata para ordenar (INF la descarta).
+## Prioridad: bordes (con research) -> tonos que tienen tray abierto -> resto suelto -> ya apiladas por color.
 func _score_sorter_candidate(
 	p: PuzzlePiece,
 	from_pos: Vector3,
@@ -805,6 +822,8 @@ func find_any_plated_frontier_match(ignore_agent: Node = null) -> Dictionary:
 	return {}
 
 
+## Busca un encaje disponible alrededor de target_cluster para que lo arme la automatización.
+## Prioriza piezas que están en trays (bonus de plato) y luego coincidencia de tono si se pide.
 func find_frontier_match_for_cluster(
 	target_cluster: PuzzleCluster,
 	border_only: bool = false,
@@ -825,7 +844,7 @@ func find_frontier_match_for_cluster(
 		for nb in get_neighbors(anchor):
 			if nb.is_face_down or nb.cluster == target_cluster or nb.cluster == null:
 				continue
-			# Never let a small island pull the main_blob away!
+			# RED FLAG: nunca dejes que una isla chica arrastre al main_blob hacia ella
 			if nb.cluster == main_blob and target_cluster != main_blob:
 				continue
 			if border_only and not nb.is_border:
@@ -906,7 +925,7 @@ func find_seed_piece(border_only: bool, desired_hue: int = -1) -> PuzzlePiece:
 	return null
 
 
-# --- Player interactions ---
+# --- Interacciones del jugador ---
 
 func _unhandled_input(event: InputEvent) -> void:
 	if _camera == null:
@@ -964,6 +983,9 @@ func _handle_mouse_button(mb: InputEventMouseButton) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## Resuelve el click izquierdo en orden de prioridad: pieza -> sorting tray -> tapa de la caja.
+## OJO: filtra el doble click nativo del SO sobre la caja cuando venimos de clickear otra cosa o arrastrarla,
+## para no abrir/cerrar la imagen de referencia por accidente.
 func _handle_left_press(mb: InputEventMouseButton) -> void:
 	var hit_piece: PuzzlePiece = _raycast_piece(mb.position)
 	if hit_piece != null:
@@ -1034,6 +1056,8 @@ func _handle_mouse_motion(motion: InputEventMouseMotion) -> void:
 				_hovered_piece.set_hovered(true)
 
 
+## Inicia el arrastre de un cluster: interrumpe bots si lo tenían reservado, lo saca de cualquier tray
+## y marca main_blob_player_anchored si el jugador movió el bloque principal.
 func _begin_drag_cluster(piece: PuzzlePiece, screen_pos: Vector2) -> void:
 	var cl: PuzzleCluster = piece.cluster
 	if cl == null:
@@ -1058,6 +1082,7 @@ func _begin_drag_cluster(piece: PuzzlePiece, screen_pos: Vector2) -> void:
 	SfxSynth.play("pickup", 0.08)
 
 
+## Suelta el cluster arrastrado: primero intenta encajarlo con vecinos; si es pieza suelta y cae en un tray, la guarda.
 func _end_drag_cluster() -> void:
 	var cl: PuzzleCluster = _dragged_cluster
 	_dragged_cluster = null
@@ -1117,6 +1142,7 @@ func _end_drag_box() -> void:
 		puzzle_box.set_drag_lifted(false)
 
 
+## Proyecta un rayo desde pantalla contra la capa 2 (piezas) usando Area3D.
 func _raycast_piece(screen_pos: Vector2) -> PuzzlePiece:
 	var from: Vector3 = _camera.project_ray_origin(screen_pos)
 	var dir: Vector3 = _camera.project_ray_normal(screen_pos)
@@ -1136,6 +1162,7 @@ func _raycast_piece(screen_pos: Vector2) -> PuzzlePiece:
 	return null
 
 
+## Proyecta un rayo desde pantalla contra la capa 4 (sorting trays y base de la caja).
 func _raycast_plate(screen_pos: Vector2) -> SortingPlate:
 	var from: Vector3 = _camera.project_ray_origin(screen_pos)
 	var dir: Vector3 = _camera.project_ray_normal(screen_pos)
@@ -1155,6 +1182,7 @@ func _raycast_plate(screen_pos: Vector2) -> SortingPlate:
 	return null
 
 
+## Proyecta un rayo desde pantalla contra la capa 8 (tapa de la caja de referencia).
 func _raycast_box(screen_pos: Vector2) -> PuzzleBox:
 	var from: Vector3 = _camera.project_ray_origin(screen_pos)
 	var dir: Vector3 = _camera.project_ray_normal(screen_pos)
@@ -1174,6 +1202,7 @@ func _raycast_box(screen_pos: Vector2) -> PuzzleBox:
 	return null
 
 
+## Intersecta el rayo del mouse con el plano horizontal de la mesa (y = 0).
 func _screen_to_table(screen_pos: Vector2) -> Vector3:
 	var from: Vector3 = _camera.project_ray_origin(screen_pos)
 	var dir: Vector3 = _camera.project_ray_normal(screen_pos)

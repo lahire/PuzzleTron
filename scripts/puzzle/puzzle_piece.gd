@@ -1,7 +1,8 @@
+## Pieza individual del puzzle sobre la mesa.
+## Guarda su posición lógica en la grilla, paleta de color, estado de flip/drag/hover,
+## reserva de agentes y vínculo con su PuzzleCluster y SortingPlate actual.
 class_name PuzzlePiece
 extends Node3D
-
-## Una pieza de puzzle tiene muchas variables
 
 
 const Y_LIFTED: float = 0.44
@@ -43,6 +44,8 @@ var _flip_midpoint_done: bool = false
 var _flip_target_face_down: bool = false
 
 
+## Inicializa la pieza con su topología, malla, materiales compartidos de frente/dorso y colisionador en capa 2.
+## Arranca con _process desactivado para no gastar CPU mientras está quieta.
 func setup(
 	spec: Dictionary,
 	grid: Vector2i,
@@ -76,7 +79,7 @@ func setup(
 	_mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_mesh_instance)
 
-	# La hacemos clickleable
+	# La hacemos clickleable (capa 2 para piezas, separada de trays y caja)
 	_area = Area3D.new()
 	_area.collision_layer = 2
 	_area.collision_mask = 0
@@ -110,8 +113,9 @@ func set_lifted(lifted: bool) -> void:
 	wake_animation()
 
 
+## Aplica la rotación del cluster de forma inmediata sobre el eje Y.
 func set_rotation_rad_immediate(cluster_rot_rad: float) -> void:
-	# In Godot right-handed XZ plane, Vector2.rotated(+theta) corresponds to rotation.y = -theta
+	# OJO: en el plano XZ diestro de Godot, Vector2.rotated(+theta) corresponde a rotation.y = -theta
 	_target_rot_y = wrapf(-cluster_rot_rad, -PI, PI)
 	rotation.y = _target_rot_y
 
@@ -125,11 +129,13 @@ func trigger_snap_flash() -> void:
 	wake_animation()
 
 
+## Alterna entre cara arriba y cara abajo con animación de giro.
+## Si la pieza ya está pegada a un cluster de 2+, bloquea darla vuelta boca abajo.
 func toggle_flip() -> void:
 	if _flip_progress >= 0.0:
 		return
 	if (not is_face_down) and is_in_connected_cluster():
-		# Don't accidentally flip part of a connected puzzle upside down
+		# No dar vuelta por accidente una pieza que ya forma parte de un cluster conectado
 		return
 	_flip_target_face_down = not is_face_down
 	_flip_progress = 0.0
@@ -137,6 +143,7 @@ func toggle_flip() -> void:
 	wake_animation()
 
 
+## Da vuelta la pieza boca arriba con animación (usado por bots/herramientas de automatización).
 func flip_face_up() -> void:
 	if not is_face_down or _flip_progress >= 0.0:
 		return
@@ -154,6 +161,7 @@ func flip_instant_face_up() -> void:
 	_push_state_uniform()
 
 
+## Actualiza animaciones de flip, hover, destello de snap y altura suave; se apaga al quedar en reposo.
 func _process(delta: float) -> void:
 	var still_active: bool = false
 
@@ -204,6 +212,7 @@ func _process(delta: float) -> void:
 		set_process(false)
 
 
+## Sincroniza el material (frente/dorso) y envía el estado por instancia al shader sin romper el batching.
 func _push_state_uniform() -> void:
 	if _mesh_instance != null:
 		var desired_mat: ShaderMaterial = _back_mat if is_face_down else _front_mat

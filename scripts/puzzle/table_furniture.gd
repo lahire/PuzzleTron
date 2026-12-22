@@ -1,18 +1,14 @@
+## Mesa 3D generada por código: define tanto la mesa principal (#1) como las 8 mesas del fondo.
+## Enmarca el "círculo mágico" (*Homo Ludens*) donde vive el rompecabezas sin depender de un `.tscn` aparte.
 class_name TableFurniture
 extends Node3D
 
-## Una mesa as code:
-## Esta clase define cualquier mesa instanciada
-# Sea la mesa principal o las mesas del multiverso
-
-#Pitfall: Godot 4.7's 3D Tab vs. Game Tab (and the Remote Tree)
-#When you press F5, Godot 4.7 embeds the running application in the Game tab at the top of the workspace (beside 2D, 3D, Script, AssetLib).
-#If you switch back to the 3D tab while the game is running, 
-#your scene will look completely empty—because the 3D tab only shows the static scenes/main.tscn blueprint, 
-#whereas TableFurniture is spawned procedurally in _ready()! Always interact inside the Game tab.
-
-#To inspect procedural nodes (FeltTable, BrassCorner_0, TableLeg_2) while running, 
-#click the Remote toggle at the top of the left-hand Scene dock to stream the live runtime SceneTree.
+# OJO en Godot 4.x: pestaña 3D vs. pestaña Game (y el árbol Remote).
+# Al apretar F5, el juego corre dentro de la pestaña Game; si volvés a la pestaña 3D
+# vas a ver el escenario vacío porque la vista 3D solo muestra `scenes/main.tscn` estático,
+# y TableFurniture se instancia por código en `_ready()`.
+# Para inspeccionar estos nodos en vivo (FeltTable, BrassCorner_0, TableLeg_2),
+# activá "Remote" arriba a la izquierda en el panel Scene.
 
 const RAIL_WIDTH: float = 0.78
 const RAIL_HEIGHT: float = 0.24
@@ -40,10 +36,12 @@ var _wood_dark_mat: StandardMaterial3D
 var _brass_mat: StandardMaterial3D
 var _current_size: Vector2 = Vector2(36.0, 24.0)
 
-# resize y build estan separadas para habilitar la expansion de resize en runtime
-# asi no tenes que volver a hacer todo el mesh
+## Construye toda la geometría y materiales de la mesa desde cero.
+## `dim_factor` (0.2..1.0) permite reutilizar esta misma clase de 4 patas tanto para la Mesa #1
+## (`1.0`, madera y bronce cálidos) como para las 8 HallTables (`0.44`, oscurecidas para dar
+## profundidad al salón sin robarle foco ni contraste al puzzle activo).
+## `build()` y `resize()` están separadas para agrandar la mesa en runtime sin recrear nodos.
 func build(table_sz: Vector2, felt_material: Material, dim_factor: float = 1.0) -> void:
-	#construye la mesa. Mucho de esto es googlear + ai en [como hacer una mesh de mesa en godot]
 	_current_size = table_sz
 	var d: float = clampf(dim_factor, 0.2, 1.0)
 
@@ -62,42 +60,42 @@ func build(table_sz: Vector2, felt_material: Material, dim_factor: float = 1.0) 
 	_brass_mat.roughness = 0.36
 	_brass_mat.metallic = 0.68
 
-	# 1. mat y = 0.0
+	# 1. Paño / fieltro superior en y = 0.0
 	felt_mesh = MeshInstance3D.new()
 	felt_mesh.name = "FeltTable"
 	felt_mesh.mesh = PlaneMesh.new()
 	felt_mesh.material_override = felt_material
 	add_child(felt_mesh)
 
-	# 2. Tabla
+	# 2. Tapa estructural de madera debajo del paño
 	_slab_mesh = MeshInstance3D.new()
 	_slab_mesh.name = "TabletopSlab"
 	_slab_mesh.mesh = BoxMesh.new()
 	_slab_mesh.material_override = _wood_mat
 	add_child(_slab_mesh)
 
-	# 3. Bordes
+	# 3. Bordes perimetrales (evitan visualmente que las piezas parezcan flotar en el borde)
 	_rail_n = _make_box_part("RailNorth", _wood_mat)
 	_rail_s = _make_box_part("RailSouth", _wood_mat)
 	_rail_w = _make_box_part("RailWest", _wood_mat)
 	_rail_e = _make_box_part("RailEast", _wood_mat)
 
-	# 4. Bordes con estilo (bronce)
+	# 4. Esquineros de bronce
 	_corners.clear()
 	for i in range(4):
 		var c := _make_box_part("BrassCorner_%d" % i, _brass_mat)
 		_corners.append(c)
 
-	# 5. Resto de la estructura
+	# 5. Faldón inferior que conecta la tapa con las patas
 	_apron_mesh = _make_box_part("TableApron", _wood_dark_mat)
 
-	# 6. Patas
+	# 6. 4 patas compuestas: dado superior, columna torneada y regatón de bronce
 	legs.clear()
 	for i in range(4):
 		var leg_root := Node3D.new()
 		leg_root.name = "TableLeg_%d" % i
 
-		# Conecto la pata a la mesa
+		# Dado superior que encastra contra el faldón
 		var upper := MeshInstance3D.new()
 		var up_box := BoxMesh.new()
 		up_box.size = Vector3(1.15, 2.2, 1.15)
@@ -106,7 +104,7 @@ func build(table_sz: Vector2, felt_material: Material, dim_factor: float = 1.0) 
 		upper.material_override = _wood_mat
 		leg_root.add_child(upper)
 
-		# Mas cosas
+		# Columna principal cónica
 		var shaft := MeshInstance3D.new()
 		var cyl := CylinderMesh.new()
 		cyl.top_radius = 0.56
@@ -118,7 +116,7 @@ func build(table_sz: Vector2, felt_material: Material, dim_factor: float = 1.0) 
 		shaft.material_override = _wood_dark_mat
 		leg_root.add_child(shaft)
 
-		# Mas
+		# Puntera / regatón metálico en el apoyo
 		var ferrule := MeshInstance3D.new()
 		var f_cyl := CylinderMesh.new()
 		f_cyl.top_radius = 0.38
@@ -133,7 +131,7 @@ func build(table_sz: Vector2, felt_material: Material, dim_factor: float = 1.0) 
 		add_child(leg_root)
 		legs.append(leg_root)
 
-	# 7. Conecto las patas
+	# 7. Travesaños en H que amarran las 4 patas entre sí
 	_stretcher_x = _make_box_part("StretcherCenter", _wood_dark_mat)
 	_stretcher_z_l = _make_box_part("StretcherLeft", _wood_dark_mat)
 	_stretcher_z_r = _make_box_part("StretcherRight", _wood_dark_mat)
@@ -142,7 +140,6 @@ func build(table_sz: Vector2, felt_material: Material, dim_factor: float = 1.0) 
 
 
 func _make_box_part(part_name: String, mat: Material) -> MeshInstance3D:
-	# Creo la caja de rompecabezas
 	var m := MeshInstance3D.new()
 	m.name = part_name
 	m.mesh = BoxMesh.new()
@@ -151,8 +148,8 @@ func _make_box_part(part_name: String, mat: Material) -> MeshInstance3D:
 	return m
 
 
+## Recalcula tamaños y posiciones de todas las partes según `table_sz` sin destruir ni recrear meshes.
 func resize(table_sz: Vector2) -> void:
-	# permite el resize de las mesas
 	_current_size = table_sz
 	var w: float = table_sz.x
 	var h: float = table_sz.y

@@ -1,9 +1,9 @@
 class_name BigNumber
 extends RefCounted
 
-## Maneja los numeros grandes
-# Esto lo robe en un simil cooke clicker
-# Hay que mejorarlo y ponerle no los suffixes
+## Representa y opera números grandes en formato mantisa + exponente base 10 (`mantissa * 10^exponent`)
+## para evitar el overflow de `float` en la economía incremental.
+# Base adaptada de un idle estilo Cookie Clicker (pendiente ampliar la tabla de sufijos más allá de Dc).
 var mantissa: float = 0.0
 var exponent: int = 0
 
@@ -34,6 +34,7 @@ func duplicate_bn() -> BigNumber:
 	return BigNumber.new(mantissa, exponent)
 
 
+## Reacomoda `mantissa` al rango `[1.0, 10.0)` ajustando `exponent`; colapsa a cero si hay NaN, infinito o magnitud < `1e-12`.
 func _normalize() -> void:
 	if is_nan(mantissa) or is_inf(mantissa) or absf(mantissa) < 1e-12:
 		mantissa = 0.0
@@ -47,7 +48,7 @@ func _normalize() -> void:
 		abs_m /= pow(10.0, float(shift))
 		exponent += shift
 
-	# Guard floating-point rounding near boundaries
+	# Guarda contra imprecisiones de punto flotante cerca de los bordes (1.0 y 10.0) tras dividir por pow().
 	while abs_m >= 10.0:
 		abs_m /= 10.0
 		exponent += 1
@@ -62,6 +63,7 @@ func is_zero() -> bool:
 	return mantissa == 0.0
 
 
+## Suma dos `BigNumber` alineando exponentes; si la diferencia supera 15 órdenes de magnitud, el chico se descarta por precisión de `float`.
 func add(other: BigNumber) -> BigNumber:
 	if is_zero():
 		return other.duplicate_bn()
@@ -108,6 +110,7 @@ func div_float(divisor: float) -> BigNumber:
 	return BigNumber.new(mantissa / divisor, exponent)
 
 
+## Eleva el número a una potencia entera `n` usando log10 para no desbordar `mantissa` antes de normalizar.
 func pow_int(n: int) -> BigNumber:
 	if n == 0:
 		return BigNumber.from_float(1.0)
@@ -123,6 +126,7 @@ func pow_int(n: int) -> BigNumber:
 	return BigNumber.new(new_m, new_exp)
 
 
+## Trunca decimales cuando el número entra en la precisión entera de un `float` (`exponent < 12`); por encima ya no hay parte fraccionaria representable.
 func floor_bn() -> BigNumber:
 	if exponent < 0:
 		return BigNumber.zero()
@@ -131,6 +135,7 @@ func floor_bn() -> BigNumber:
 	return duplicate_bn()
 
 
+## Compara contra `other` (`-1`, `0` o `1`), manejando signos opuestos, exponentes (invertidos si son negativos) y tolerancia `1e-9` en mantisa.
 func compare(other: BigNumber) -> int:
 	var s1: int = 0 if is_zero() else (1 if mantissa > 0.0 else -1)
 	var s2: int = 0 if other.is_zero() else (1 if other.mantissa > 0.0 else -1)
@@ -154,6 +159,7 @@ func lt(other: BigNumber) -> bool:
 	return compare(other) < 0
 
 
+## Convierte a `float` nativo; satura a `INF`/`-INF` si `exponent > 300` y colapsa a `0.0` si `< -300` para evitar overflow.
 func to_float() -> float:
 	if is_zero():
 		return 0.0
@@ -164,6 +170,7 @@ func to_float() -> float:
 	return mantissa * pow(10.0, float(exponent))
 
 
+## Formatea el número para UI: entero/decimal simple < 1000, sufijos hasta `exponent < 18` y notación científica `e` de ahí en más.
 func format(decimals: int = 2) -> String:
 	if is_zero():
 		return "0"
@@ -175,6 +182,7 @@ func format(decimals: int = 2) -> String:
 	if exponent < 0:
 		return ("%.2f") % to_float()
 
+	# Ojo: aunque SUFFIXES llega hasta Dc, el corte en exponent < 18 pasa a notación científica a partir de 10^18.
 	var tier: int = int(floor(float(exponent) / 3.0))
 	if tier < SUFFIXES.size() and exponent < 18:
 		var scaled: float = mantissa * pow(10.0, float(exponent - tier * 3))
