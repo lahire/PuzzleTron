@@ -1,5 +1,7 @@
 extends Node
 
+
+#Robadísimo
 ## JSON Auto-Save & Load manager (Autoload: SaveManager).
 ## Persists meta & economy progress (Credits, Shop levels, Research, Prestige/Skills, Gallery, Cosmetics, Void Tables)
 ## to user://puzzletron_save.json every 15s and on key milestones.
@@ -136,7 +138,7 @@ func _load_bool_dict(data: Dictionary, key: String, target: Dictionary, valid_ke
 	if not (src is Dictionary):
 		return
 	for k in src.keys():
-		if valid_keys.is_empty() or valid_keys.has(k):
+		if bool(src[k]) and (valid_keys.is_empty() or valid_keys.has(k)):
 			target[k] = true
 
 

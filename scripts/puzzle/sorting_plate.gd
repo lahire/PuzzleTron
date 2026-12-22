@@ -1,9 +1,8 @@
 class_name SortingPlate
 extends Node3D
 
-## Movable buyable tabletop sorting tray.
-## Players can drag the tray anywhere on the table (moving all plated pieces with it!).
-## Auto-Cursors picking pieces from a Sorting Plate gain +25% accuracy and +35% speed.
+## Sorting tray
+
 
 var plate_index: int = 0
 var assigned_hue_bucket: int = -1
@@ -23,8 +22,8 @@ func setup(idx: int, world_pos: Vector3, hue_bucket: int = -1) -> void:
 	plate_index = idx
 	assigned_hue_bucket = hue_bucket
 	position = world_pos
+	# AESTHETHICS de la tray
 
-	# Recessed dark slate-felt interior
 	var felt_mesh := MeshInstance3D.new()
 	var felt_plane := PlaneMesh.new()
 	felt_plane.size = plate_size - Vector2(0.20, 0.20)
@@ -36,7 +35,6 @@ func setup(idx: int, world_pos: Vector3, hue_bucket: int = -1) -> void:
 	felt_mesh.material_override = _felt_mat
 	add_child(felt_mesh)
 
-	# Raised wooden/brass border walls around the tray
 	_rim_mat = StandardMaterial3D.new()
 	_rim_mat.albedo_color = _get_accent_color()
 	_rim_mat.roughness = 0.45
@@ -52,10 +50,9 @@ func setup(idx: int, world_pos: Vector3, hue_bucket: int = -1) -> void:
 	_add_rim_bar(Vector3(-half_x, wall_h * 0.5, 0.0), Vector3(wall_t, wall_h, plate_size.y - wall_t))
 	_add_rim_bar(Vector3( half_x, wall_h * 0.5, 0.0), Vector3(wall_t, wall_h, plate_size.y - wall_t))
 
-	# Small top handle bar to make moving even full plates effortless
 	_add_rim_bar(Vector3(0.0, wall_h * 0.65, -half_z - 0.16), Vector3(1.5, wall_h * 0.9, 0.20))
 
-	# Clickable Area3D on collision layer 4 (so pieces on layer 2 always take click priority!)
+	# Clickeable 
 	_area = Area3D.new()
 	_area.collision_layer = 4
 	_area.collision_mask = 0
@@ -88,7 +85,7 @@ func set_palette_color(col: Color) -> void:
 
 func _get_accent_color() -> Color:
 	if palette_color_override.r >= 0.0:
-		# Lift dark shadow colors slightly so every plate rim stays crisp against the dark felt
+		# Hace los trays visibles cuando hay mucho bardo visual
 		var lifted := Color(
 			clampf(palette_color_override.r * 0.85 + 0.22, 0.24, 0.96),
 			clampf(palette_color_override.g * 0.85 + 0.22, 0.24, 0.96),

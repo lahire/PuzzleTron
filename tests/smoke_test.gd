@@ -790,10 +790,10 @@ func _test_save_manager_roundtrip() -> void:
 	GameState.prestige_skills["gallery_mastery"] = 3
 	GameState.solved_paintings["mona_test"] = {"solve_count": 4, "best_pieces": 1000, "masterpiece_seals": 2}
 	GameState.selected_vows["blind_canvas"] = true
-	GameState.owned_table_themes["royal_amethyst"] = true
-	GameState.active_table_theme = "royal_amethyst"
-	GameState.owned_helper_palettes["astral_cyan"] = true
-	GameState.active_helper_palette = "astral_cyan"
+	GameState.owned_table_themes["warm_walnut"] = true
+	GameState.active_table_theme = "warm_walnut"
+	GameState.owned_helper_palettes["spectral"] = true
+	GameState.active_helper_palette = "spectral"
 
 	_assert(SaveManager.save_game(test_path), "Phase 2: SaveManager writes JSON save cleanly")
 	GameState.reset_state()
@@ -804,6 +804,6 @@ func _test_save_manager_roundtrip() -> void:
 	_assert(GameState.get_upgrade_level("auto_cursor") == 7 and GameState.get_upgrade_level("void_table") == 9 and GameState.get_upgrade_level("dimensional_stack") == 5, "Phase 2: Save/Load preserves Shop & Hall Table levels")
 	_assert(GameState.has_research("border_intuition") and GameState.has_research("table_ext_1"), "Phase 2: Save/Load preserves completed Research")
 	_assert(GameState.reincarnation_count == 2 and GameState.epiphany == 33 and GameState.get_skill_level("gallery_mastery") == 3, "Phase 2: Save/Load preserves Potlatch, Epiphany & Prestige Skills")
-	_assert(GameState.is_painting_solved("mona_test") and GameState.get_painting_seals("mona_test") == 2 and GameState.is_vow_selected("blind_canvas") and GameState.active_table_theme == "royal_amethyst" and GameState.active_helper_palette == "astral_cyan", "Phase 2: Save/Load preserves Gallery, Master-Piece Seals, Play-Vows & Cosmetics")
+	_assert(GameState.is_painting_solved("mona_test") and GameState.get_painting_seals("mona_test") == 2 and GameState.is_vow_selected("blind_canvas") and GameState.active_table_theme == "warm_walnut" and GameState.active_helper_palette == "spectral", "Phase 2: Save/Load preserves Gallery, Master-Piece Seals, Play-Vows & Cosmetics")
 
 	SaveManager.delete_save(test_path)
