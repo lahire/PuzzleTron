@@ -1,0 +1,624 @@
+class_name HUD
+extends Control
+
+## Redesigned Cultist Simulator-inspired tabletop HUD for Puzzletron:
+## - TOP CENTER: Prominent Credits readout, smooth rolling Cr/s estimate, % Puzzle Complete, Epiphany badge, and Gallery button
+## - BOTTOM DOCK: Compact painting title/artist, smaller action & automation buttons, tier switcher, and Pause/1x/2x
+## - Floating draggable reference artwork overlay (veiled under Blind Canvas Play-Vow) & completion toast.
+
+signal request_new_painting()
+signal request_select_tier(tier_idx: int)
+signal request_reset_camera()
+signal request_shuffle_unsorted()
+signal request_highlight_facedown(active: bool)
+signal request_open_gallery()
+
+var _credits_lbl: Label
+var _cps_lbl: Label
+var _progress_lbl: Label
+var _epiphany_sep: VSeparator
+var _epiphany_top_lbl: Label
+var _gallery_btn: Button
+
+var _painting_title_lbl: Label
+var _tier_lbl: Label
+var _prev_tier_btn: Button
+var _next_tier_btn: Button
+var _highlight_btn: Button
+var _auto_row: HBoxContainer
+var _stop_auto_btn: Button
+var _stop_one_left_btn: Button
+var _btn_pause: Button
+var _btn_normal: Button
+var _btn_fast: Button
+
+var _toast_panel: PanelContainer
+var _toast_label: Label
+
+var _ref_overlay: PanelContainer
+var _ref_header: Control
+var _ref_title_lbl: Label
+var _ref_count_lbl: Label
+var _ref_close_btn: Button
+var _ref_texture_rect: TextureRect
+var _ref_dragging: bool = false
+var _ref_drag_offset: Vector2 = Vector2.ZERO
+
+const COUNTER_THROTTLE_SEC: float = 0.10
+
+var _popup_layer: Control
+var _camera: Camera3D
+var _total_catalog_count: int = 0
+var _cps_refresh_accum: float = 0.0
+var _counters_dirty: bool = false
+var _counters_accum: float = 0.0
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	_popup_layer = Control.new()
+	_popup_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_popup_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_popup_layer)
+
+	_build_top_credits_bar()
+	_build_bottom_dock()
+	_build_completion_toast()
+	_build_reference_overlay()
+
+	GameState.credits_changed.connect(func(_c): _counters_dirty = true)
+	GameState.upgrade_purchased.connect(func(_id, _l):
+		_refresh_counters()
+		_refresh_automation_buttons()
+	)
+	GameState.puzzle_progress_changed.connect(func(_p, _t): _counters_dirty = true)
+	GameState.time_scale_changed.connect(_on_time_scale_changed)
+	GameState.automation_paused_changed.connect(func(_p): _refresh_automation_buttons())
+	GameState.stop_at_one_left_changed.connect(func(_e): _refresh_automation_buttons())
+	GameState.tier_changed.connect(func(_i): _refresh_counters())
+	GameState.tier_unlocked.connect(func(_m): _refresh_counters())
+	GameState.gallery_updated.connect(func(_n): _refresh_counters())
+	GameState.prestige_updated.connect(func(): _refresh_counters())
+	GameState.vows_changed.connect(_on_vows_changed)
+	GameState.reincarnated.connect(func(_c, _e):
+		_refresh_counters()
+		_refresh_automation_buttons()
+	)
+	GameState.painting_info_changed.connect(_on_painting_info_changed)
+	GameState.puzzle_completed.connect(_on_puzzle_completed)
+
+	_refresh_counters()
+	_refresh_automation_buttons()
+	_on_time_scale_changed(GameState.time_scale)
+
+
+func _process(delta: float) -> void:
+	if _counters_dirty:
+		_counters_accum += delta
+		if _counters_accum >= COUNTER_THROTTLE_SEC:
+			_counters_accum = 0.0
+			_counters_dirty = false
+			_refresh_counters()
+	_cps_refresh_accum += delta
+	if _cps_refresh_accum >= 0.25:
+		_cps_refresh_accum = 0.0
+		_refresh_cps_label()
+
+
+func set_camera(cam: Camera3D) -> void:
+	_camera = cam
+
+
+func set_catalog_total(total: int) -> void:
+	_total_catalog_count = total
+	_refresh_counters()
+
+
+func spawn_credit_popup(world_pos: Vector3, reward: BigNumber, by_player: bool) -> void:
+	# Cookie Clicker style: ONLY spawn floating popups when the HUMAN places a piece.
+	# Automation income is reflected smoothly via the top-bar Cr/s readout to preserve endgame FPS!
+	if not by_player or _camera == null:
+		return
+	var screen_pos: Vector2 = _camera.unproject_position(world_pos + Vector3(0.0, 0.25, 0.0))
+	var lbl := Label.new()
+	lbl.text = "+%s Cr" % reward.format(1)
+	lbl.position = screen_pos - Vector2(28.0, 12.0)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lbl.add_theme_font_size_override("font_size", 17)
+	lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.42))
+	lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.04, 0.05, 0.9))
+	lbl.add_theme_constant_override("outline_size", 4)
+	_popup_layer.add_child(lbl)
+
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(lbl, "position:y", lbl.position.y - 44.0, 0.85).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(lbl, "modulate:a", 0.0, 0.85).set_delay(0.2)
+	tw.chain().tween_callback(lbl.queue_free)
+
+
+func hide_completion_toast() -> void:
+	if _toast_panel != null:
+		_toast_panel.visible = false
+
+
+func _on_vows_changed() -> void:
+	if GameState.is_vow_active_and_intact("blind_canvas") and is_reference_overlay_visible():
+		hide_reference_overlay()
+	_refresh_counters()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo:
+		if event.keycode == KEY_ESCAPE and is_reference_overlay_visible():
+			hide_reference_overlay()
+			get_viewport().set_input_as_handled()
+			return
+		if event.keycode == KEY_SPACE:
+			GameState.set_time_scale(0.0 if GameState.time_scale > 0.0 else 1.0)
+			get_viewport().set_input_as_handled()
+
+
+func _build_top_credits_bar() -> void:
+	var center := CenterContainer.new()
+	center.anchor_left = 0.0
+	center.anchor_right = 1.0
+	center.anchor_top = 0.0
+	center.anchor_bottom = 0.0
+	center.offset_top = 10.0
+	center.offset_bottom = 62.0
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	var panel := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.042, 0.064, 0.076, 0.94)
+	sb.border_color = Color(0.86, 0.70, 0.30, 0.92)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 18
+	sb.content_margin_right = 14
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	panel.add_theme_stylebox_override("panel", sb)
+	center.add_child(panel)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 16)
+	panel.add_child(hb)
+
+	_credits_lbl = Label.new()
+	_credits_lbl.text = "0 Cr"
+	_credits_lbl.add_theme_font_size_override("font_size", 22)
+	_credits_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.38))
+	_credits_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.04, 0.95))
+	_credits_lbl.add_theme_constant_override("outline_size", 3)
+	hb.add_child(_credits_lbl)
+
+	_cps_lbl = Label.new()
+	_cps_lbl.text = ""
+	_cps_lbl.visible = false
+	_cps_lbl.add_theme_font_size_override("font_size", 13)
+	_cps_lbl.add_theme_color_override("font_color", Color(0.68, 0.92, 0.72))
+	hb.add_child(_cps_lbl)
+
+	hb.add_child(VSeparator.new())
+
+	_progress_lbl = Label.new()
+	_progress_lbl.text = "0.0% Complete"
+	_progress_lbl.add_theme_font_size_override("font_size", 15)
+	_progress_lbl.add_theme_color_override("font_color", Color(0.44, 0.88, 0.82))
+	hb.add_child(_progress_lbl)
+
+	_epiphany_sep = VSeparator.new()
+	_epiphany_sep.visible = false
+	hb.add_child(_epiphany_sep)
+
+	_epiphany_top_lbl = Label.new()
+	_epiphany_top_lbl.visible = false
+	_epiphany_top_lbl.add_theme_font_size_override("font_size", 14)
+	_epiphany_top_lbl.add_theme_color_override("font_color", Color(0.84, 0.66, 1.0))
+	hb.add_child(_epiphany_top_lbl)
+
+	hb.add_child(VSeparator.new())
+
+	_gallery_btn = _make_pill("Gallery (0)", Color(0.16, 0.22, 0.26), 12)
+	_gallery_btn.pressed.connect(func(): request_open_gallery.emit())
+	hb.add_child(_gallery_btn)
+
+
+func _build_bottom_dock() -> void:
+	var bar := PanelContainer.new()
+	bar.anchor_left = 0.0
+	bar.anchor_right = 1.0
+	bar.anchor_top = 1.0
+	bar.anchor_bottom = 1.0
+	bar.offset_top = -82.0
+	bar.offset_bottom = 0.0
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.034, 0.050, 0.060, 0.96)
+	sb.border_color = Color(0.32, 0.28, 0.20, 0.9)
+	sb.border_width_top = 2
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 6
+	bar.add_theme_stylebox_override("panel", sb)
+	add_child(bar)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 5)
+	bar.add_child(vb)
+
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 8)
+	vb.add_child(top_row)
+
+	_painting_title_lbl = Label.new()
+	_painting_title_lbl.text = "Loading Painting..."
+	_painting_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_painting_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_painting_title_lbl.add_theme_font_size_override("font_size", 12)
+	_painting_title_lbl.add_theme_color_override("font_color", Color(0.90, 0.86, 0.74))
+	top_row.add_child(_painting_title_lbl)
+
+	var new_btn := _make_pill("New Painting", Color(0.11, 0.19, 0.22), 11)
+	new_btn.pressed.connect(func(): request_new_painting.emit())
+	top_row.add_child(new_btn)
+
+	var shuffle_btn := _make_pill("Shuffle", Color(0.14, 0.22, 0.20), 11)
+	shuffle_btn.pressed.connect(func(): request_shuffle_unsorted.emit())
+	top_row.add_child(shuffle_btn)
+
+	_highlight_btn = _make_pill("Highlight Back (Tab)", Color(0.32, 0.10, 0.12), 11)
+	_highlight_btn.button_down.connect(func(): request_highlight_facedown.emit(true))
+	_highlight_btn.button_up.connect(func(): request_highlight_facedown.emit(false))
+	top_row.add_child(_highlight_btn)
+
+	var cam_btn := _make_pill("Reset View (R)", Color(0.12, 0.16, 0.19), 11)
+	cam_btn.pressed.connect(func(): request_reset_camera.emit())
+	top_row.add_child(cam_btn)
+
+	_auto_row = HBoxContainer.new()
+	_auto_row.add_theme_constant_override("separation", 5)
+	_auto_row.visible = false
+	top_row.add_child(_auto_row)
+
+	_stop_auto_btn = _make_pill("Stop Automation", Color(0.14, 0.17, 0.20), 11)
+	_stop_auto_btn.pressed.connect(func(): GameState.set_automation_paused(not GameState.automation_paused))
+	_auto_row.add_child(_stop_auto_btn)
+
+	_stop_one_left_btn = _make_pill("Stop at 1 Left: OFF", Color(0.14, 0.17, 0.20), 11)
+	_stop_one_left_btn.pressed.connect(func(): GameState.set_stop_at_one_left(not GameState.stop_at_one_left))
+	_auto_row.add_child(_stop_one_left_btn)
+
+	var bot_row := HBoxContainer.new()
+	bot_row.add_theme_constant_override("separation", 10)
+	vb.add_child(bot_row)
+
+	var tier_box := HBoxContainer.new()
+	tier_box.add_theme_constant_override("separation", 4)
+	bot_row.add_child(tier_box)
+
+	_prev_tier_btn = _make_pill("◀", Color(0.11, 0.16, 0.19), 11)
+	_prev_tier_btn.pressed.connect(func(): request_select_tier.emit(GameState.current_tier_index - 1))
+	tier_box.add_child(_prev_tier_btn)
+
+	_tier_lbl = Label.new()
+	_tier_lbl.add_theme_font_size_override("font_size", 12)
+	_tier_lbl.add_theme_color_override("font_color", Color(0.86, 0.84, 0.74))
+	_tier_lbl.custom_minimum_size = Vector2(210, 0)
+	_tier_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	tier_box.add_child(_tier_lbl)
+
+	_next_tier_btn = _make_pill("▶", Color(0.11, 0.16, 0.19), 11)
+	_next_tier_btn.pressed.connect(func(): request_select_tier.emit(GameState.current_tier_index + 1))
+	tier_box.add_child(_next_tier_btn)
+
+	var controls_hint := Label.new()
+	controls_hint.text = "Double-Click piece: Flip  |  Wheel (dragging) or Q/E: Rotate  |  Double-Click box: Preview  |  RMB/WASD: Pan"
+	controls_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	controls_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	controls_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	controls_hint.add_theme_font_size_override("font_size", 10)
+	controls_hint.add_theme_color_override("font_color", Color(0.56, 0.66, 0.68))
+	bot_row.add_child(controls_hint)
+
+	var speed_box := HBoxContainer.new()
+	speed_box.add_theme_constant_override("separation", 5)
+	bot_row.add_child(speed_box)
+
+	_btn_pause = _make_pill("Pause (Space)", Color(0.14, 0.17, 0.20), 11)
+	_btn_pause.pressed.connect(func(): GameState.set_time_scale(0.0))
+	speed_box.add_child(_btn_pause)
+
+	_btn_normal = _make_pill("1x", Color(0.14, 0.24, 0.26), 11)
+	_btn_normal.pressed.connect(func(): GameState.set_time_scale(1.0))
+	speed_box.add_child(_btn_normal)
+
+	_btn_fast = _make_pill("2x", Color(0.14, 0.17, 0.20), 11)
+	_btn_fast.pressed.connect(func(): GameState.set_time_scale(2.0))
+	speed_box.add_child(_btn_fast)
+
+
+func _build_completion_toast() -> void:
+	_toast_panel = PanelContainer.new()
+	_toast_panel.anchor_left = 0.5
+	_toast_panel.anchor_right = 0.5
+	_toast_panel.anchor_top = 0.0
+	_toast_panel.anchor_bottom = 0.0
+	_toast_panel.offset_left = -260.0
+	_toast_panel.offset_right = 260.0
+	_toast_panel.offset_top = 72.0
+	_toast_panel.offset_bottom = 128.0
+	_toast_panel.visible = false
+	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.08, 0.095, 0.96)
+	sb.border_color = Color(0.92, 0.76, 0.34, 0.95)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(5)
+	sb.set_content_margin_all(10)
+	_toast_panel.add_theme_stylebox_override("panel", sb)
+	add_child(_toast_panel)
+
+	_toast_label = Label.new()
+	_toast_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_font_size_override("font_size", 15)
+	_toast_label.add_theme_color_override("font_color", Color(0.96, 0.86, 0.44))
+	_toast_panel.add_child(_toast_label)
+
+
+func _build_reference_overlay() -> void:
+	_ref_overlay = PanelContainer.new()
+	_ref_overlay.name = "ReferenceOverlay"
+	_ref_overlay.visible = false
+	_ref_overlay.z_index = 20
+	_ref_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+	_ref_overlay.position = Vector2(360.0, 92.0)
+
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.045, 0.068, 0.080, 0.96)
+	sb.border_color = Color(0.68, 0.56, 0.30, 0.95)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(10)
+	_ref_overlay.add_theme_stylebox_override("panel", sb)
+	add_child(_ref_overlay)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 8)
+	vb.mouse_filter = Control.MOUSE_FILTER_PASS
+	_ref_overlay.add_child(vb)
+
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	header.mouse_filter = Control.MOUSE_FILTER_STOP
+	header.gui_input.connect(_on_ref_header_gui_input)
+	_ref_header = header
+	vb.add_child(header)
+
+	_ref_title_lbl = Label.new()
+	_ref_title_lbl.text = "Reference Artwork"
+	_ref_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_ref_title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_ref_title_lbl.add_theme_font_size_override("font_size", 14)
+	_ref_title_lbl.add_theme_color_override("font_color", Color(0.95, 0.90, 0.76))
+	header.add_child(_ref_title_lbl)
+
+	_ref_count_lbl = Label.new()
+	_ref_count_lbl.text = "50 PCS"
+	_ref_count_lbl.add_theme_font_size_override("font_size", 12)
+	_ref_count_lbl.add_theme_color_override("font_color", Color(0.88, 0.76, 0.42))
+	header.add_child(_ref_count_lbl)
+
+	_ref_close_btn = _make_pill("✕", Color(0.28, 0.14, 0.14), 11)
+	_ref_close_btn.pressed.connect(hide_reference_overlay)
+	header.add_child(_ref_close_btn)
+
+	_ref_texture_rect = TextureRect.new()
+	_ref_texture_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_ref_texture_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_ref_texture_rect.custom_minimum_size = Vector2(460.0, 340.0)
+	_ref_texture_rect.mouse_filter = Control.MOUSE_FILTER_PASS
+	vb.add_child(_ref_texture_rect)
+
+
+func set_reference_artwork(tex: Texture2D, title: String, piece_count: String) -> void:
+	if _ref_texture_rect == null:
+		return
+	_ref_texture_rect.texture = tex
+	_ref_title_lbl.text = title if not title.is_empty() else "Reference Artwork"
+	_ref_count_lbl.text = "%s Piezas" % piece_count
+	if tex != null and tex.get_height() > 0:
+		var aspect: float = clampf(float(tex.get_width()) / float(tex.get_height()), 0.75, 1.90)
+		var max_w: float = 480.0
+		var max_h: float = 360.0
+		var w: float = max_w
+		var h: float = w / aspect
+		if h > max_h:
+			h = max_h
+			w = h * aspect
+		_ref_texture_rect.custom_minimum_size = Vector2(w, h)
+	_ref_overlay.size = Vector2.ZERO
+
+
+func show_reference_overlay() -> void:
+	if GameState.is_vow_active_and_intact("blind_canvas"):
+		return
+	if _ref_overlay != null:
+		_ref_overlay.visible = true
+		_clamp_ref_overlay_to_viewport()
+
+
+func hide_reference_overlay() -> void:
+	if _ref_overlay != null:
+		_ref_overlay.visible = false
+	_ref_dragging = false
+
+
+func toggle_reference_overlay() -> void:
+	if is_reference_overlay_visible():
+		hide_reference_overlay()
+	else:
+		show_reference_overlay()
+
+
+func is_reference_overlay_visible() -> bool:
+	return _ref_overlay != null and _ref_overlay.visible
+
+
+func _on_ref_header_gui_input(event: InputEvent) -> void:
+	if _ref_overlay == null:
+		return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT:
+			if mb.pressed:
+				_ref_dragging = true
+				_ref_drag_offset = _ref_overlay.position - get_viewport().get_mouse_position()
+			else:
+				_ref_dragging = false
+			_ref_overlay.accept_event()
+	elif event is InputEventMouseMotion and _ref_dragging:
+		_ref_overlay.position = get_viewport().get_mouse_position() + _ref_drag_offset
+		_clamp_ref_overlay_to_viewport()
+		_ref_overlay.accept_event()
+
+
+func _clamp_ref_overlay_to_viewport() -> void:
+	if _ref_overlay == null:
+		return
+	var vp_size: Vector2 = get_viewport_rect().size
+	if vp_size.x <= 1.0 or vp_size.y <= 1.0:
+		return
+	var panel_sz: Vector2 = _ref_overlay.get_combined_minimum_size()
+	if _ref_overlay.size.x > panel_sz.x:
+		panel_sz.x = _ref_overlay.size.x
+	if _ref_overlay.size.y > panel_sz.y:
+		panel_sz.y = _ref_overlay.size.y
+	var max_x: float = maxf(vp_size.x - panel_sz.x - 8.0, 8.0)
+	var max_y: float = maxf(vp_size.y - panel_sz.y - 90.0, 8.0)
+	_ref_overlay.position.x = clampf(_ref_overlay.position.x, 8.0, max_x)
+	_ref_overlay.position.y = clampf(_ref_overlay.position.y, 8.0, max_y)
+
+
+func _make_pill(txt: String, bg_col: Color, font_px: int = 12) -> Button:
+	var b := Button.new()
+	b.text = txt
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", font_px)
+	_set_pill_color(b, bg_col, false)
+	return b
+
+
+func _set_pill_color(b: Button, bg_col: Color, active: bool) -> void:
+	var n := StyleBoxFlat.new()
+	n.bg_color = bg_col
+	n.border_color = Color(0.88, 0.78, 0.44) if active else Color(0.36, 0.34, 0.26, 0.85)
+	n.set_border_width_all(2 if active else 1)
+	n.set_corner_radius_all(3)
+	n.content_margin_left = 8
+	n.content_margin_right = 8
+	n.content_margin_top = 3
+	n.content_margin_bottom = 3
+	var h := n.duplicate()
+	h.bg_color = bg_col.lightened(0.14)
+	b.add_theme_stylebox_override("normal", n)
+	b.add_theme_stylebox_override("hover", h)
+	b.add_theme_stylebox_override("pressed", h)
+	b.add_theme_color_override("font_color", Color(0.98, 0.96, 0.88) if active else Color(0.86, 0.88, 0.84))
+
+
+func _on_painting_info_changed(title: String, artist: String, _source: String) -> void:
+	if artist.is_empty():
+		_painting_title_lbl.text = title
+	else:
+		_painting_title_lbl.text = "%s — %s" % [title, artist]
+
+
+func _on_time_scale_changed(scale_val: float) -> void:
+	_set_pill_color(_btn_pause, Color(0.42, 0.22, 0.18) if scale_val <= 0.01 else Color(0.12, 0.16, 0.19), scale_val <= 0.01)
+	_set_pill_color(_btn_normal, Color(0.16, 0.38, 0.38) if absf(scale_val - 1.0) < 0.1 else Color(0.12, 0.16, 0.19), absf(scale_val - 1.0) < 0.1)
+	_set_pill_color(_btn_fast, Color(0.42, 0.34, 0.16) if scale_val > 1.5 else Color(0.12, 0.16, 0.19), scale_val > 1.5)
+
+
+func _refresh_automation_buttons() -> void:
+	var has_auto: bool = (
+		GameState.get_upgrade_level("auto_cursor")
+		+ GameState.get_upgrade_level("color_sorter")
+		+ GameState.get_upgrade_level("piece_flipper")
+		+ GameState.get_upgrade_level("void_table")
+	) > 0
+	if _auto_row != null:
+		_auto_row.visible = has_auto
+	if _stop_auto_btn != null:
+		var paused: bool = GameState.automation_paused
+		_stop_auto_btn.text = "Manual Mode (Helpers OFF)" if paused else "Stop Automation"
+		_set_pill_color(_stop_auto_btn, Color(0.50, 0.16, 0.18) if paused else Color(0.12, 0.17, 0.20), paused)
+	if _stop_one_left_btn != null:
+		var one_left: bool = GameState.stop_at_one_left
+		_stop_one_left_btn.text = "Stop at 1 Left: ON" if one_left else "Stop at 1 Left: OFF"
+		_set_pill_color(_stop_one_left_btn, Color(0.18, 0.38, 0.30) if one_left else Color(0.12, 0.17, 0.20), one_left)
+
+
+func _on_puzzle_completed(_tier_index: int, bonus: BigNumber) -> void:
+	_refresh_counters()
+	var vow_cnt: int = GameState.get_intact_vow_count()
+	if vow_cnt > 0:
+		var stars: String = "★".repeat(clampi(vow_cnt, 1, 3))
+		_toast_label.text = "%s Master-Piece Sealed! +%s Credits" % [stars, bonus.format(1)]
+	else:
+		_toast_label.text = "Puzzle Complete! +%s Credits  —  Unlocked in Gallery!" % bonus.format(1)
+	_toast_panel.visible = true
+
+
+func _refresh_cps_label() -> void:
+	if _cps_lbl == null:
+		return
+	var cps: BigNumber = GameState.get_credits_per_sec()
+	if cps.is_zero() or cps.to_float() < 0.05:
+		_cps_lbl.visible = false
+	else:
+		_cps_lbl.visible = true
+		_cps_lbl.text = "(+%s/s)" % cps.format(1)
+
+
+func _refresh_counters() -> void:
+	_counters_dirty = false
+	_counters_accum = 0.0
+	var t: Dictionary = GameState.get_tier(GameState.current_tier_index)
+	var is_macro: bool = int(t["mode"]) == GameState.PuzzleMode.SWARM_MACRO
+	var size_tag: String = (
+		GameState.get_tier_piece_count(GameState.current_tier_index).format(1) + " pcs"
+		if is_macro
+		else ("%dx%d" % [int(t["cols"]), int(t["rows"])])
+	)
+	if GameState.current_tier_index != GameState.active_tier_index:
+		_tier_lbl.text = "Next: %s (%s)" % [str(t["name"]), size_tag]
+	else:
+		_tier_lbl.text = "%s (%s · Solved %d)" % [str(t["name"]), size_tag, GameState.puzzles_solved]
+
+	_prev_tier_btn.disabled = (GameState.current_tier_index <= 0)
+	_next_tier_btn.disabled = (GameState.current_tier_index >= GameState.unlocked_tier_max)
+	_credits_lbl.text = "%s Cr" % GameState.credits.format(1)
+	_refresh_cps_label()
+	_progress_lbl.text = "%.1f%% Complete" % GameState.get_progress_percent()
+
+	var show_ep: bool = (GameState.epiphany > 0 or GameState.reincarnation_count > 0)
+	if _epiphany_sep != null and _epiphany_top_lbl != null:
+		_epiphany_sep.visible = show_ep
+		_epiphany_top_lbl.visible = show_ep
+		_epiphany_top_lbl.text = "%d Ep" % GameState.epiphany
+
+	if _gallery_btn != null:
+		var unlocked: int = GameState.get_solved_painting_count()
+		if _total_catalog_count > 0:
+			_gallery_btn.text = "Gallery (%d/%d)" % [unlocked, _total_catalog_count]
+		else:
+			_gallery_btn.text = "Gallery (%d)" % unlocked

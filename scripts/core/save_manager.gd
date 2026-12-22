@@ -1,0 +1,192 @@
+extends Node
+
+
+#Robadísimo
+## JSON Auto-Save & Load manager (Autoload: SaveManager).
+## Persists meta & economy progress (Credits, Shop levels, Research, Prestige/Skills, Gallery, Cosmetics, Void Tables)
+## to user://puzzletron_save.json every 15s and on key milestones.
+
+const DEFAULT_SAVE_PATH: String = "user://puzzletron_save.json"
+const AUTOSAVE_INTERVAL_SEC: float = 15.0
+
+var auto_save_enabled: bool = true
+var _autosave_timer: float = 0.0
+
+
+func _ready() -> void:
+	GameState.upgrade_purchased.connect(func(_id, _l): _trigger_event_save())
+	GameState.tier_unlocked.connect(func(_m): _trigger_event_save())
+	GameState.research_started.connect(func(_r): _trigger_event_save())
+	GameState.research_completed.connect(func(_r): _trigger_event_save())
+	GameState.prestige_updated.connect(_trigger_event_save)
+	GameState.reincarnated.connect(func(_c, _g): _trigger_event_save())
+	GameState.cosmetic_changed.connect(_trigger_event_save)
+	GameState.puzzle_completed.connect(func(_t, _b): _trigger_event_save())
+
+
+func _process(delta: float) -> void:
+	if not auto_save_enabled:
+		return
+	_autosave_timer += delta
+	if _autosave_timer >= AUTOSAVE_INTERVAL_SEC:
+		_autosave_timer = 0.0
+		save_game()
+
+
+func _trigger_event_save() -> void:
+	if auto_save_enabled:
+		save_game()
+
+
+func serialize_state() -> Dictionary:
+	return {
+		"version": 2,
+		"credits_m": GameState.credits.mantissa,
+		"credits_e": GameState.credits.exponent,
+		"lifetime_m": GameState.lifetime_credits.mantissa,
+		"lifetime_e": GameState.lifetime_credits.exponent,
+		"shop_unlocked": GameState.shop_unlocked,
+		"puzzles_solved": GameState.puzzles_solved,
+		"current_tier_index": GameState.current_tier_index,
+		"unlocked_tier_max": GameState.unlocked_tier_max,
+		"upgrade_levels": GameState.upgrade_levels.duplicate(),
+		"completed_research": GameState.completed_research.duplicate(),
+		"active_research_id": GameState.active_research_id,
+		"active_research_elapsed": GameState.active_research_elapsed,
+		"solved_paintings": GameState.solved_paintings.duplicate(true),
+		"has_conquered_1000": GameState.has_conquered_1000,
+		"reincarnation_count": GameState.reincarnation_count,
+		"epiphany": GameState.epiphany,
+		"total_epiphany_earned": GameState.total_epiphany_earned,
+		"prestige_skills": GameState.prestige_skills.duplicate(),
+		"owned_table_themes": GameState.owned_table_themes.duplicate(),
+		"active_table_theme": GameState.active_table_theme,
+		"owned_helper_palettes": GameState.owned_helper_palettes.duplicate(),
+		"active_helper_palette": GameState.active_helper_palette,
+		"selected_vows": GameState.selected_vows.duplicate(),
+	}
+
+
+func deserialize_state(data: Dictionary) -> bool:
+	if data.is_empty():
+		return false
+
+	GameState.reset_state()
+	GameState.credits = _load_bn(data, "credits")
+	GameState.lifetime_credits = _load_bn(data, "lifetime")
+	GameState.shop_unlocked = bool(data.get("shop_unlocked", false))
+	GameState.puzzles_solved = int(data.get("puzzles_solved", 0))
+	GameState.has_conquered_1000 = bool(data.get("has_conquered_1000", false))
+	GameState.reincarnation_count = int(data.get("reincarnation_count", 0))
+	GameState.epiphany = int(data.get("epiphany", 0))
+	GameState.total_epiphany_earned = int(data.get("total_epiphany_earned", 0))
+
+	var max_t: int = GameState.get_max_playable_tier_index()
+	GameState.unlocked_tier_max = clampi(int(data.get("unlocked_tier_max", 0)), 0, max_t)
+	GameState.current_tier_index = clampi(int(data.get("current_tier_index", 0)), 0, GameState.unlocked_tier_max)
+
+	_load_int_dict(data, "upgrade_levels", GameState.upgrade_levels, GameState.UPGRADE_DEFS)
+	_load_bool_dict(data, "completed_research", GameState.completed_research, GameState.RESEARCH_DEFS)
+
+	var active_res: String = str(data.get("active_research_id", ""))
+	if not active_res.is_empty() and GameState.RESEARCH_DEFS.has(active_res) and not GameState.has_research(active_res):
+		GameState.active_research_id = active_res
+		GameState.active_research_elapsed = maxf(0.0, float(data.get("active_research_elapsed", 0.0)))
+
+	_load_gallery(data)
+	_load_int_dict(data, "prestige_skills", GameState.prestige_skills, GameState.SKILL_DEFS)
+
+	_load_bool_dict(data, "owned_table_themes", GameState.owned_table_themes, GameState.TABLE_THEMES)
+	GameState.active_table_theme = _pick_owned_cosmetic(
+		data, "active_table_theme", GameState.TABLE_THEMES, GameState.owned_table_themes, "cultist_teal"
+	)
+
+	_load_bool_dict(data, "owned_helper_palettes", GameState.owned_helper_palettes, GameState.HELPER_PALETTES)
+	GameState.active_helper_palette = _pick_owned_cosmetic(
+		data, "active_helper_palette", GameState.HELPER_PALETTES, GameState.owned_helper_palettes, "spectral"
+	)
+
+	_load_bool_dict(data, "selected_vows", GameState.selected_vows, GameState.VOW_DEFS)
+
+	# Emit refresh signals so UI & 3D scene sync cleanly
+	GameState.shop_unlocked_changed.emit(GameState.shop_unlocked)
+	GameState.credits_changed.emit(GameState.credits)
+	GameState.tier_changed.emit(GameState.current_tier_index)
+	GameState.prestige_updated.emit()
+	GameState.cosmetic_changed.emit()
+	GameState.table_size_changed.emit(GameState.get_table_size_tier())
+	GameState.void_tables_changed.emit()
+	GameState.gallery_updated.emit(GameState.solved_paintings.size())
+	return true
+
+
+func _load_bn(data: Dictionary, key: String) -> BigNumber:
+	return BigNumber.from_parts(float(data.get(key + "_m", 0.0)), int(data.get(key + "_e", 0)))
+
+
+func _load_int_dict(data: Dictionary, key: String, target: Dictionary, valid_keys: Dictionary = {}) -> void:
+	var src: Variant = data.get(key, {})
+	if not (src is Dictionary):
+		return
+	for k in src.keys():
+		if valid_keys.is_empty() or valid_keys.has(k):
+			target[k] = int(src[k])
+
+
+func _load_bool_dict(data: Dictionary, key: String, target: Dictionary, valid_keys: Dictionary = {}) -> void:
+	var src: Variant = data.get(key, {})
+	if not (src is Dictionary):
+		return
+	for k in src.keys():
+		if bool(src[k]) and (valid_keys.is_empty() or valid_keys.has(k)):
+			target[k] = true
+
+
+func _load_gallery(data: Dictionary) -> void:
+	var gallery: Variant = data.get("solved_paintings", {})
+	if not (gallery is Dictionary):
+		return
+	for pid in gallery.keys():
+		var rec: Variant = gallery[pid]
+		if rec is Dictionary:
+			GameState.solved_paintings[str(pid)] = {
+				"solve_count": int(rec.get("solve_count", 1)),
+				"best_pieces": int(rec.get("best_pieces", 50)),
+				"masterpiece_seals": int(rec.get("masterpiece_seals", 0)),
+			}
+
+
+func _pick_owned_cosmetic(data: Dictionary, key: String, valid_defs: Dictionary, owned: Dictionary, fallback: String) -> String:
+	var candidate: String = str(data.get(key, fallback))
+	if valid_defs.has(candidate) and owned.has(candidate):
+		return candidate
+	return fallback
+
+
+func save_game(path: String = DEFAULT_SAVE_PATH) -> bool:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(JSON.stringify(serialize_state(), "\t"))
+	f.close()
+	return true
+
+
+func load_game(path: String = DEFAULT_SAVE_PATH) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return false
+	var txt: String = f.get_as_text()
+	f.close()
+
+	var json := JSON.new()
+	if json.parse(txt) != OK or not (json.data is Dictionary):
+		return false
+	return deserialize_state(json.data)
+
+
+func delete_save(path: String = DEFAULT_SAVE_PATH) -> void:
+	if FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
