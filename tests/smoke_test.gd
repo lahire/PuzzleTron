@@ -342,9 +342,9 @@ func _test_box_bottom_and_plates(board: PuzzleBoard) -> void:
 		GameState.buy_upgrade("cursor_agility")
 	_assert(GameState.is_teleport_mode_active(), "High-speed Blink-Teleport mode activates at Swift Wrist Lv. 4")
 
-	_assert(GameState.buy_next_tier_unlock(), "Can buy Folio 100 puzzle license (600 Cr)")
+	_assert(GameState.buy_next_tier_unlock(), "Can buy Jóvenes 100 puzzle license (600 Cr)")
 	_assert(GameState.unlocked_tier_max == 1 and GameState.current_tier_index == 1 and board.pieces.size() == 50, "Buying Folio 100 queues tier for next puzzle without interrupting current 50-piece board")
-	_assert(hud._tier_lbl.text.begins_with("Next: Folio 100"), "HUD clearly shows next puzzle size is queued")
+	_assert(hud._tier_lbl.text.begins_with("Next: Jóvenes 100"), "HUD clearly shows next puzzle size is queued")
 	main_inst._start_next_painting()
 	_assert(board.pieces.size() == 100 and GameState.active_tier_index == 1, "Next puzzle launches at queued Folio 100 size (100 pieces)")
 	_assert(board.puzzle_box_bottom.stored_pieces.is_empty(), "R3: Starting a new puzzle clears stored pieces on PuzzleBoxBottom")
