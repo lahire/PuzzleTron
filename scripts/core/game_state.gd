@@ -370,12 +370,27 @@ func get_table_dimensions() -> Vector2:
 
 # --- Prestige / Reincarnation / Cosas permanentes ---
 
+## Devuelve los créditos mínimos que hay que juntar en la partida actual para poder volver a Ascender
+## (escala exponencialmente con `reincarnation_count` para evitar spammear el botón gratis).
+func get_next_ascension_credit_threshold() -> BigNumber:
+	if reincarnation_count <= 0:
+		return BigNumber.zero()
+	var exp_req: int = 3 + 2 * reincarnation_count # 1e5, 1e7, 1e9, 1e11...
+	return BigNumber.from_parts(1.0, exp_req)
+
+
 func can_reincarnate() -> bool:
-	return has_conquered_1000 and get_pending_epiphany() > 0
+	if not has_conquered_1000:
+		return false
+	if reincarnation_count > 0 and lifetime_credits.lt(get_next_ascension_credit_threshold()):
+		return false
+	return get_pending_epiphany() > 0
 
 
 func get_pending_epiphany() -> int:
 	if not has_conquered_1000:
+		return 0
+	if reincarnation_count > 0 and lifetime_credits.lt(get_next_ascension_credit_threshold()):
 		return 0
 	var log_cr: float = 0.0
 	if not lifetime_credits.is_zero():
@@ -411,7 +426,20 @@ func buy_skill(id: String) -> bool:
 	if not can_buy_skill(id):
 		return false
 	epiphany -= get_skill_cost(id)
-	prestige_skills[id] = get_skill_level(id) + 1
+	var new_lvl: int = get_skill_level(id) + 1
+	prestige_skills[id] = new_lvl
+	# Si compra Inicio Asistido justo después de ascender y todavía no tiene ese ayudante, se lo damos al instante.
+	if id == GameCatalog.SkillId.STARTING_ENTOURAGE:
+		var granted_id: String = ""
+		if new_lvl == 1 and get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR) == 0:
+			granted_id = GameCatalog.UpgradeId.AUTO_CURSOR
+		elif new_lvl == 2 and get_upgrade_level(GameCatalog.UpgradeId.COLOR_SORTER) == 0:
+			granted_id = GameCatalog.UpgradeId.COLOR_SORTER
+		elif new_lvl == 3 and get_upgrade_level(GameCatalog.UpgradeId.PIECE_FLIPPER) == 0:
+			granted_id = GameCatalog.UpgradeId.PIECE_FLIPPER
+		if not granted_id.is_empty():
+			upgrade_levels[granted_id] = 1
+			upgrade_purchased.emit(granted_id, 1)
 	prestige_updated.emit()
 	credits_changed.emit(credits)
 	void_tables_changed.emit()
@@ -645,12 +673,7 @@ func get_island_merge_bonus_rate() -> float:
 
 
 func is_teleport_mode_active() -> bool:
-	var total_agents: int = (
-		get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR)
-		+ get_upgrade_level(GameCatalog.UpgradeId.COLOR_SORTER)
-		+ get_upgrade_level(GameCatalog.UpgradeId.PIECE_FLIPPER)
-	)
-	return get_upgrade_level(GameCatalog.UpgradeId.CURSOR_AGILITY) >= 4 or total_agents >= 10
+	return get_upgrade_level(GameCatalog.UpgradeId.CURSOR_AGILITY) >= 4
 
 
 func get_visible_hall_table_count() -> int:

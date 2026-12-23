@@ -725,6 +725,7 @@ func _test_research_cosmetics_potlatch_and_hall(main_inst: Node, board: PuzzleBo
 	_assert(GameState.credits.is_zero() and GameState.completed_research.is_empty() and GameState.unlocked_tier_max == 0, "Fase 2: El Gran Potlatch reinicia Créditos, Investigación y licencias de nivel")
 	_assert(GameState.is_painting_solved("test_masterpiece") and GameState.get_painting_seals("test_masterpiece") == 3 and GameState.active_table_theme == GameCatalog.ThemeId.CRIMSON_VELVET and GameState.active_helper_palette == GameCatalog.PaletteId.GILDED, "Fase 2: Desbloqueos de Galería, Sellos de Obra Maestra y Cosméticos persisten tras el Potlatch")
 	_assert(GameState.is_void_era_unlocked() and GameState.get_max_playable_tier_index() == 9, "Fase 2: El primer Potlatch desbloquea el Acto II Grandes Ediciones hasta 1e20")
+	_assert(not GameState.can_reincarnate(), "Regresión Ascenso: No se puede volver a ascender gratis con 0 créditos en la nueva partida")
 
 	# Comprar habilidades permanentes de Prestigio y verificar que el segundo Potlatch genera Séquito Inicial y Bandejas Retenidas
 	GameState.epiphany = 50
@@ -862,6 +863,40 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	_assert(tut.current_step == TutorialOverlay.Step.AUTOMATION_OPEN and tut.is_card_visible(), "UX: Al desbloquear la tienda aparece el mensaje final de automatización")
 	tut.complete_and_close()
 	_assert(GameState.tutorial_completed and not tut.is_card_visible(), "UX: Cerrar el mensaje final marca tutorial_completed y oculta el overlay")
+
+	# 4. Blink solo se activa por velocidad (CURSOR_AGILITY >= 4), NO por comprar 10+ ayudantes
+	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 0
+	GameState.upgrade_levels[GameCatalog.UpgradeId.AUTO_CURSOR] = 15
+	_assert(not GameState.is_teleport_mode_active(), "Regresión Blink: Comprar 15 Mano Fantasma sin velocidad no activa Blink")
+	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 4
+	_assert(GameState.is_teleport_mode_active(), "Regresión Blink: Subir velocidad (Muñeca Firme Nv. 4) activa Blink correctamente")
+
+	# 5. En modo Blink, PieceFlipper excluye piezas ya volteándose para que 12 flippers no se traben en la misma pieza
+	var agent_mgr: AgentManager = main_inst.get_node("AgentManager")
+	GameState.upgrade_levels[GameCatalog.UpgradeId.PIECE_FLIPPER] = 6
+	agent_mgr.sync_agents()
+	var fd_pieces: Array[PuzzlePiece] = []
+	for pc in board.pieces:
+		if pc.is_face_down:
+			fd_pieces.append(pc)
+	var before_flipping: int = 0
+	for fl in agent_mgr.flippers:
+		fl._timer = 0.0
+		fl._process(0.05)
+	for pc in fd_pieces:
+		if pc.is_flipping() or not pc.is_face_down:
+			before_flipping += 1
+	_assert(before_flipping >= mini(6, fd_pieces.size()), "Regresión Blink: Múltiples PieceFlippers en modo Blink se reparten en piezas boca abajo distintas (iniciadas=%d)" % before_flipping)
+
+	# 6. Botón 'ENTER THE PUZZLEVERSE! ->' es clickeable al vencer 1000 piezas y abre la pestaña Ascend
+	var shop: ShopSidebar = main_inst.get_node("CanvasLayer/ShopSidebar")
+	GameState.unlocked_tier_max = 5
+	GameState.has_conquered_1000 = true
+	GameState.add_credits(BigNumber.from_parts(1.0, 6))
+	shop.refresh_all()
+	_assert(not shop._tier_buy_btn.disabled and shop._tier_buy_btn.text.contains("PUZZLEVERSE"), "UX: El botón 'ENTER THE PUZZLEVERSE!' queda habilitado al vencer 1,000 piezas")
+	shop._on_buy_tier_pressed()
+	_assert(shop._active_tab == "skills", "UX: Hacer clic en 'ENTER THE PUZZLEVERSE!' abre directamente la pestaña Ascend")
 
 	main_inst.queue_free()
 	await get_tree().process_frame

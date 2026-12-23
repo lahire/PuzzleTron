@@ -689,7 +689,9 @@ func get_face_down_piece_for_flipper(from_pos: Vector3) -> PuzzlePiece:
 	var best: PuzzlePiece = null
 	var best_d2: float = INF
 	for p in pieces:
-		if is_instance_valid(p) and p.is_face_down and p.is_available_for_agent():
+		# Excluimos piezas que ya están en plena animación de volteo para que 12 flippers en modo Blink
+		# no se amontonen sobre la misma pieza antes de que `is_face_down` cambie a mitad de animación.
+		if is_instance_valid(p) and p.is_face_down and not p.is_flipping() and p.is_available_for_agent():
 			var dx: float = p.position.x - from_pos.x
 			var dz: float = p.position.z - from_pos.z
 			var d2: float = dx * dx + dz * dz

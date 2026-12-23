@@ -155,6 +155,10 @@ func flip_face_up() -> void:
 	wake_animation()
 
 
+func is_flipping() -> bool:
+	return _flip_progress >= 0.0
+
+
 func flip_instant_face_up() -> void:
 	is_face_down = false
 	_flip_progress = -1.0

@@ -600,7 +600,7 @@ func _on_puzzle_completed(_tier_index: int, bonus: BigNumber) -> void:
 	var vow_cnt: int = GameState.get_intact_vow_count()
 	if vow_cnt > 0:
 		var stars: String = "★".repeat(clampi(vow_cnt, 1, 3))
-		_toast_label.text = "%s Master-Piece Sealed! +%s Credits" % [stars, bonus.format(1)]
+		_toast_label.text = "%s Challenge Complete! +%s Credits" % [stars, bonus.format(1)]
 	else:
 		_toast_label.text = "Puzzle Complete! +%s Credits  —  Unlocked in Gallery!" % bonus.format(1)
 	_toast_panel.visible = true
@@ -644,7 +644,7 @@ func _refresh_counters() -> void:
 	if _epiphany_sep != null and _epiphany_top_lbl != null:
 		_epiphany_sep.visible = show_ep
 		_epiphany_top_lbl.visible = show_ep
-		_epiphany_top_lbl.text = "%d Ep" % GameState.epiphany
+		_epiphany_top_lbl.text = "%d ★" % GameState.epiphany
 
 	if _gallery_btn != null:
 		var unlocked: int = GameState.get_solved_painting_count()

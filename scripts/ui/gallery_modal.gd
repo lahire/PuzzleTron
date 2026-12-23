@@ -153,7 +153,7 @@ func _rebuild_grid() -> void:
 	var unlocked: int = GameState.get_solved_painting_count()
 	var seals_total: int = GameState.get_masterpiece_seal_count()
 	if seals_total > 0:
-		_count_lbl.text = "%d / %d Unlocked  ·  ★ %d Master-Pieces" % [unlocked, total, seals_total]
+		_count_lbl.text = "%d / %d Unlocked  ·  ★ %d Challenge Stars" % [unlocked, total, seals_total]
 	else:
 		_count_lbl.text = "%d / %d Unlocked" % [unlocked, total]
 
@@ -217,7 +217,7 @@ func _make_solved_card(entry: Dictionary) -> Control:
 	if seals > 0:
 		var seal_lbl := Label.new()
 		var stars: String = "★".repeat(clampi(seals, 1, 3))
-		seal_lbl.text = "%s MASTER-PIECE SEAL" % stars
+		seal_lbl.text = "%s CHALLENGE COMPLETE" % stars
 		seal_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		seal_lbl.add_theme_font_size_override("font_size", 10)
 		seal_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.42))
