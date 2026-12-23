@@ -135,7 +135,7 @@ func _build_ui() -> void:
 	vbox.add_child(header)
 
 	_header_title = Label.new()
-	_header_title.text = "ATELIER"
+	_header_title.text = "PUZZLE SHOP"
 	_header_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_header_title.add_theme_font_size_override("font_size", 17)
 	_header_title.add_theme_color_override("font_color", Color(0.92, 0.84, 0.64))
@@ -152,8 +152,8 @@ func _build_ui() -> void:
 
 	var tab_specs: Array[Array] = [
 		["shop", "Shop"],
-		["research", "Study"],
-		["skills", "Potlatch"],
+		["research", "Research"],
+		["skills", "Ascend"],
 		["style", "Style"],
 	]
 	for spec in tab_specs:
@@ -188,7 +188,7 @@ func _build_ui() -> void:
 		vbox.add_child(sc)
 
 	# Pastilla flotante para volver a desplegar el panel cuando está colapsado
-	_toggle_btn = _make_flat_button("◀ Atelier", Color(0.11, 0.19, 0.21))
+	_toggle_btn = _make_flat_button("◀ Shop", Color(0.11, 0.19, 0.21))
 	_toggle_btn.anchor_left = 1.0
 	_toggle_btn.anchor_right = 1.0
 	_toggle_btn.anchor_top = 0.0
@@ -235,9 +235,9 @@ func _build_research_tab() -> Control:
 	var scroll: ScrollContainer = pair[0]
 	var list: VBoxContainer = pair[1]
 
-	# --- Play-Vows voluntarios (Agon / *Homo Ludens*) ---
+	# --- Desafíos voluntarios ---
 	var vow_hdr := Label.new()
-	vow_hdr.text = "PLAY-VOWS (AGON · MASTER-PIECE SEALS)"
+	vow_hdr.text = "CHALLENGES (BONUS CREDITS & ★ STARS)"
 	vow_hdr.add_theme_font_size_override("font_size", 11)
 	vow_hdr.add_theme_color_override("font_color", Color(0.96, 0.84, 0.44))
 	list.add_child(vow_hdr)
@@ -703,10 +703,10 @@ func _select_tab(tid: String) -> void:
 	for k in _tab_containers.keys():
 		(_tab_containers[k] as Control).visible = (k == tid)
 	match tid:
-		"shop": _header_title.text = "ATELIER SHOP"
-		"research": _header_title.text = "PLAY-VOWS & STUDY"
-		"skills": _header_title.text = "GRAND POTLATCH"
-		"style": _header_title.text = "ATELIER STYLE"
+		"shop": _header_title.text = "PUZZLE SHOP"
+		"research": _header_title.text = "CHALLENGES & RESEARCH"
+		"skills": _header_title.text = "ASCEND & PERKS"
+		"style": _header_title.text = "TABLE STYLE"
 	_refresh_tab_bar()
 	refresh_all()
 
@@ -729,11 +729,11 @@ func _refresh_tab_bar() -> void:
 	var res_btn: Button = _tab_buttons["research"]
 	var vow_cnt: int = GameState.get_intact_vow_count()
 	if not GameState.active_research_id.is_empty():
-		res_btn.text = "Study ●"
+		res_btn.text = "Research ●"
 	elif vow_cnt > 0:
-		res_btn.text = "Study ★"
+		res_btn.text = "Research ★"
 	else:
-		res_btn.text = "Study"
+		res_btn.text = "Research"
 
 	for tid in _tab_buttons.keys():
 		var b: Button = _tab_buttons[tid]
@@ -782,6 +782,9 @@ func _on_buy_pressed(id: String) -> void:
 
 
 func _on_buy_tier_pressed() -> void:
+	if not GameState.has_next_tier_to_unlock() and not GameState.is_void_era_unlocked() and GameState.can_reincarnate():
+		_select_tab("skills")
+		return
 	if GameState.buy_next_tier_unlock():
 		SfxSynth.play("buy", 0.02)
 
@@ -824,14 +827,12 @@ func refresh_all() -> void:
 	_apply_visibility()
 	_refresh_tab_bar()
 
-	var base_acc: int = int(round(GameState.get_cursor_base_accuracy() * 100.0))
-	var plate_acc: int = int(round(minf(GameState.get_cursor_base_accuracy() + GameState.get_cursor_plate_accuracy_bonus(), 0.99) * 100.0))
 	var spd: float = GameState.get_agent_speed_multiplier()
 	var mode_tag: String = "  |  Blink: ON" if GameState.is_teleport_mode_active() else ""
-	var line1: String = "Link: %s Cr  |  Speed: %.2fx%s" % [GameState.get_piece_credit_value().format(1), spd, mode_tag]
-	var line2: String = "Accuracy: %d%% (Plated: %d%%)  |  Gallery: x%.2f" % [base_acc, plate_acc, GameState.get_gallery_credit_multiplier()]
+	var line1: String = "Per Piece: %s Cr  |  Speed: %.2fx%s" % [GameState.get_piece_credit_value().format(1), spd, mode_tag]
+	var line2: String = "Gallery Bonus: x%.2f" % GameState.get_gallery_credit_multiplier()
 	if GameState.get_upgrade_level("void_table") > 0:
-		line2 += "\nHall Tables: %s  (+%s Cr/s)" % [
+		line2 += "  |  Hall Tables: %s (+%s Cr/s)" % [
 			GameState.get_virtual_hall_table_count().format(1),
 			GameState.get_hall_credits_per_sec().format(1),
 		]
@@ -870,14 +871,21 @@ func _refresh_shop_tab() -> void:
 		else:
 			_style_buy_button(_tier_buy_btn, Color(0.11, 0.11, 0.09), Color(0.54, 0.52, 0.44), Color(0.32, 0.28, 0.18))
 	elif not GameState.is_void_era_unlocked():
-		_tier_title_lbl.text = "ACT I CAP REACHED (1,000 PCS)"
-		_tier_desc_lbl.text = "Conquer a 1,000-piece puzzle and hold your first Grand Potlatch in the Potlatch tab to unlock Hall Tables & 10K -> 1e20 Editions!"
-		_tier_buy_btn.text = "CONQUER 1,000 PCS FOR POTLATCH"
-		_tier_buy_btn.disabled = true
-		_style_buy_button(_tier_buy_btn, Color(0.16, 0.12, 0.22), Color(0.76, 0.66, 0.90), Color(0.46, 0.34, 0.62))
+		if GameState.can_reincarnate():
+			_tier_title_lbl.text = "READY FOR THE PUZZLEVERSE!"
+			_tier_desc_lbl.text = "You beat 1,000 pieces! Ascend now to unlock Hall Tables, permanent perks, and cosmic 10K -> 1e20 puzzles!"
+			_tier_buy_btn.text = "ENTER THE PUZZLEVERSE!  →"
+			_tier_buy_btn.disabled = false
+			_style_buy_button(_tier_buy_btn, Color(0.36, 0.18, 0.54), Color(1.0, 0.96, 1.0), Color(0.84, 0.58, 1.0))
+		else:
+			_tier_title_lbl.text = "ENTER THE PUZZLEVERSE (1,000 PCS)"
+			_tier_desc_lbl.text = "Finish a 1,000-piece puzzle to unlock Ascension, Hall Tables & cosmic 10K -> 1e20 puzzles!"
+			_tier_buy_btn.text = "BEAT 1,000 PCS TO ENTER THE PUZZLEVERSE"
+			_tier_buy_btn.disabled = true
+			_style_buy_button(_tier_buy_btn, Color(0.16, 0.12, 0.22), Color(0.76, 0.66, 0.90), Color(0.46, 0.34, 0.62))
 	else:
-		_tier_title_lbl.text = "EXORBITANT OPUS UNLOCKED (1e20 PCS)"
-		_tier_desc_lbl.text = "All grand-scale editions unlocked! Expand your Play-Community Hall Tables and seal Master-Pieces under Play-Vows."
+		_tier_title_lbl.text = "MAX PUZZLE SIZE UNLOCKED (1e20 PCS)"
+		_tier_desc_lbl.text = "All cosmic editions unlocked! Expand your Hall Tables and earn ★ Challenge Stars in the Gallery."
 		_tier_buy_btn.text = "MAX TIER REACHED"
 		_tier_buy_btn.disabled = true
 		_style_buy_button(_tier_buy_btn, Color(0.12, 0.16, 0.18), Color(0.5, 0.55, 0.58))
@@ -918,14 +926,14 @@ func _refresh_shop_tab() -> void:
 
 ## Actualiza el estado de cada Play-Vow (intacto/en cola/disponible) y el avance/requisitos de las investigaciones en `Study`.
 func _refresh_research_tab() -> void:
-	# Actualiza Play-Vows (Agon)
+	# Actualiza Desafíos voluntarios
 	if _vow_status_lbl != null:
 		var intact: int = GameState.get_intact_vow_count()
 		if intact > 0:
 			var bonus_pct: int = int(round((GameState.get_active_vow_credit_multiplier() - 1.0) * 100.0))
-			_vow_status_lbl.text = "Active on this canvas: %d vow(s) intact (+%d%% completion Cr · ★ Master-Piece Seal on finish)." % [intact, bonus_pct]
+			_vow_status_lbl.text = "Active on this puzzle: %d challenge(s) active (+%d%% completion Cr · ★ Star on finish)." % [intact, bonus_pct]
 		else:
-			_vow_status_lbl.text = "Accept voluntary rules for your next painting to earn bonus Credits and permanent Gallery ★ Master-Piece Seals."
+			_vow_status_lbl.text = "Toggle optional Challenges for your next painting to earn bonus Credits and permanent Gallery ★ Stars."
 
 	for vid in GameState.VOW_ORDER:
 		if not _vow_cards.has(vid):
@@ -937,8 +945,8 @@ func _refresh_research_tab() -> void:
 		var intact_now: bool = GameState.is_vow_active_and_intact(vid)
 		var bonus_pct: int = int(round(float(GameState.VOW_DEFS[vid]["credit_bonus"]) * 100.0))
 		if intact_now:
-			vtag.text = "INTACT ★ (+%d%%)" % bonus_pct
-			vbtn.text = "Vow Active (Click to Forfeit)"
+			vtag.text = "ACTIVE ★ (+%d%%)" % bonus_pct
+			vbtn.text = "Challenge Active (Click to Cancel)"
 			_style_buy_button(vbtn, Color(0.42, 0.30, 0.08), Color(1.0, 0.96, 0.80), Color(0.96, 0.80, 0.34))
 		elif selected:
 			vtag.text = "QUEUED (+%d%%)" % bonus_pct
@@ -946,7 +954,7 @@ func _refresh_research_tab() -> void:
 			_style_buy_button(vbtn, Color(0.24, 0.28, 0.14), Color(0.94, 0.94, 0.78), Color(0.76, 0.70, 0.34))
 		else:
 			vtag.text = "+%d%% Cr" % bonus_pct
-			vbtn.text = "Accept Vow"
+			vbtn.text = "Enable Challenge"
 			_style_buy_button(vbtn, Color(0.11, 0.15, 0.17), Color(0.86, 0.88, 0.84), Color(0.36, 0.34, 0.26))
 
 	if GameState.active_research_id.is_empty():
@@ -996,22 +1004,26 @@ func _refresh_research_tab() -> void:
 func _refresh_skills_tab() -> void:
 	var pending: int = GameState.get_pending_epiphany()
 	var seals_total: int = GameState.get_masterpiece_seal_count()
-	_epiphany_lbl.text = "Epiphany: %d Ep   (Potlatches: %d)" % [GameState.epiphany, GameState.reincarnation_count]
+	_epiphany_lbl.text = "Prestige Stars: %d ★   (Ascensions: %d)" % [GameState.epiphany, GameState.reincarnation_count]
 	_reincarnate_info_lbl.text = (
-		"Offer your Credits, helpers, sizes & Research in a Grand Potlatch to earn +%d Epiphany, +50%% permanent Credits, and open your Play-Community Hall!\nGallery (%d solved -> x%.2f Cr, ★ %d Master-Piece Seals) & Cosmetics endure forever."
+		"Reset your Credits, helpers, sizes & Research to enter the Puzzleverse! Earn +%d ★ Prestige Stars, +50%% permanent Credits, and unlock Hall Tables.\nGallery (%d solved -> x%.2f Cr, ★ %d Challenge Stars) & Style stay forever."
 		% [pending, GameState.get_solved_painting_count(), GameState.get_gallery_credit_multiplier(), seals_total]
 	)
 
 	var can_r: bool = GameState.can_reincarnate()
 	_reincarnate_btn.disabled = not can_r
 	if not can_r:
-		_reincarnate_btn.text = "Conquer a 1,000-Piece Puzzle First"
+		if not GameState.has_conquered_1000:
+			_reincarnate_btn.text = "Finish a 1,000-Piece Puzzle First"
+		else:
+			var req_bn: BigNumber = GameState.get_next_ascension_credit_threshold()
+			_reincarnate_btn.text = "Earn %s Cr this run (%s / %s)" % [req_bn.format(0), GameState.lifetime_credits.format(1), req_bn.format(0)]
 		_style_buy_button(_reincarnate_btn, Color(0.12, 0.10, 0.16), Color(0.54, 0.50, 0.60))
 	elif _reincarnate_confirm:
-		_reincarnate_btn.text = "CONFIRM GRAND POTLATCH (+%d Ep)" % pending
+		_reincarnate_btn.text = "CONFIRM ASCEND (+%d ★)" % pending
 		_style_buy_button(_reincarnate_btn, Color(0.56, 0.18, 0.34), Color(1.0, 0.94, 0.94), Color(0.98, 0.44, 0.64))
 	else:
-		_reincarnate_btn.text = "Hold Grand Potlatch  (+%d Epiphany)" % pending
+		_reincarnate_btn.text = "Enter the Puzzleverse  (+%d ★)" % pending
 		_style_buy_button(_reincarnate_btn, Color(0.34, 0.18, 0.52), Color(0.98, 0.94, 1.0), Color(0.80, 0.54, 0.98))
 
 	for sid in GameState.SKILL_ORDER:
@@ -1029,7 +1041,7 @@ func _refresh_skills_tab() -> void:
 		else:
 			var cost_ep: int = GameState.get_skill_cost(sid)
 			var can_buy: bool = GameState.can_buy_skill(sid)
-			btn.text = "Unlock  —  %d Epiphany" % cost_ep
+			btn.text = "Unlock  —  %d ★" % cost_ep
 			btn.disabled = not can_buy
 			if can_buy:
 				_style_buy_button(btn, Color(0.32, 0.18, 0.48), Color(0.98, 0.94, 1.0), Color(0.78, 0.54, 0.98))

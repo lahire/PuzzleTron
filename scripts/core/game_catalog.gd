@@ -229,7 +229,7 @@ const UPGRADE_DEFS: Dictionary = {
 	},
 	UpgradeId.SORTING_PLATE: {
 		"title": "Plato",
-		"desc": "Bandeja para organizar piezas. Cada plato activo da +25% precisión y +35% velocidad a las manos automáticas.",
+		"desc": "Bandeja para organizar piezas. Acelera a las manos automáticas cuando toman piezas de tus platos.",
 		"base_cost": 25.0,
 		"growth": 1.68,
 		"max_level": 6,
@@ -238,7 +238,7 @@ const UPGRADE_DEFS: Dictionary = {
 	},
 	UpgradeId.CURSOR_PRECISION: {
 		"title": "Mano Firme",
-		"desc": "+6% de precisión base para que las manos automáticas acierten más encastres.",
+		"desc": "Tus manos automáticas se equivocan menos y encastran más seguido.",
 		"base_cost": 30.0,
 		"growth": 1.58,
 		"max_level": 10,
@@ -335,7 +335,7 @@ const RESEARCH_DEFS: Dictionary = {
 	},
 	ResearchId.PRECISION_SORTING: {
 		"title": "Mejora en sorting",
-		"desc": "Mejor forma de ordernar (y priorizar bordes) (+25% sorter speed, +5% plate accuracy).",
+		"desc": "Los ojos fantasma ordenan más rápido y priorizan bordes.",
 		"cost": 320.0,
 		"duration": 30.0,
 		"requires": [ResearchId.COLOR_CLUSTERING],
@@ -395,7 +395,7 @@ const RESEARCH_ORDER: Array[String] = [
 const SKILL_DEFS: Dictionary = {
 	SkillId.STARTING_ENTOURAGE: {
 		"title": "Inicio Asistido",
-		"desc": "Arrancás cada Prestige con asistentes automáticos ya desbloqueados (Lv1: Mano, Lv2: Ojo, Lv3: Saltador).",
+		"desc": "Para tu próximo Ascenso: arrancás con ayudantes gratis (Lv1: Mano, Lv2: Ojo, Lv3: Saltador). Si ahora no tenés ese ayudante, también te lo entrega al instante.",
 		"base_cost": 2,
 		"growth": 2.0,
 		"max_level": 3,
@@ -423,7 +423,7 @@ const SKILL_DEFS: Dictionary = {
 	},
 	SkillId.RETAINED_PLATES: {
 		"title": "Platos Heredados",
-		"desc": "Empezás cada Prestige con platos de clasificación ya colocados en la mesa.",
+		"desc": "Para tu próximo Ascenso: empezás con platos de clasificación ya colocados en la mesa.",
 		"base_cost": 3,
 		"growth": 2.0,
 		"max_level": 3,
