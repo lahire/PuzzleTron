@@ -84,6 +84,12 @@ func _ready() -> void:
 	if hud.tutorial_overlay != null:
 		hud.tutorial_overlay.sync_with_game_state()
 
+	# Si el save tenía un cuadro en curso, retomamos ese mismo cuadro en vez de sortear otro distinto al recargar.
+	if not GameState.current_painting_id.is_empty():
+		var saved_entry: Dictionary = painting_library.get_painting_by_id(GameState.current_painting_id)
+		if not saved_entry.is_empty():
+			_launch_painting_entry(saved_entry)
+			return
 	_start_next_painting()
 
 
@@ -141,6 +147,7 @@ func _on_vows_changed() -> void:
 
 
 func _on_connection_made(world_pos: Vector3, reward: BigNumber, by_player: bool) -> void:
+	GameState.record_piece_connection(1)
 	# Solo mostramos el popup flotante cuando conecta el jugador; si no, los agentes taparían la pantalla de numeritos.
 	if by_player:
 		hud.spawn_credit_popup(world_pos, reward, true)

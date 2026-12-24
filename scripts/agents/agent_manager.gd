@@ -4,6 +4,10 @@ extends Node3D
 ## Administra el ciclo de vida de los agentes autónomos 3D en la mesa (`AutoCursor`, `ColorSorter` y `PieceFlipper`):
 ## los instancia, ajusta su cantidad (incluso achicando limpio tras una Reencarnación) y actualiza sus paletas cosméticas.
 
+const MAX_VISIBLE_CURSORS: int = 24
+const MAX_VISIBLE_SORTERS: int = 12
+const MAX_VISIBLE_FLIPPERS: int = 12
+
 var board: PuzzleBoard
 var cursors: Array[AutoCursor] = []
 var sorters: Array[ColorSorter] = []
@@ -44,7 +48,8 @@ func sync_agents() -> void:
 		return
 
 	# Primero podamos si sobran (pasa al Reencarnar o resetear el save); reset_for_new_board() suelta piezas reservadas antes del queue_free().
-	var target_cursors: int = GameState.get_upgrade_level("auto_cursor")
+	# Tope visual de 3D para que comprar 100+ asistentes no destruya el FPS (los extras escalan velocidad virtual en GameState).
+	var target_cursors: int = mini(GameState.get_upgrade_level("auto_cursor"), MAX_VISIBLE_CURSORS)
 	while cursors.size() > target_cursors:
 		var old_c: AutoCursor = cursors.pop_back()
 		if is_instance_valid(old_c):
@@ -60,7 +65,7 @@ func sync_agents() -> void:
 		cursors.append(c)
 
 	# Los Color Sorters arrancan ordenados en columnas sobre el lateral derecho de la mesa (clamp evita que caigan afuera).
-	var target_sorters: int = GameState.get_upgrade_level("color_sorter")
+	var target_sorters: int = mini(GameState.get_upgrade_level("color_sorter"), MAX_VISIBLE_SORTERS)
 	while sorters.size() > target_sorters:
 		var old_s: ColorSorter = sorters.pop_back()
 		if is_instance_valid(old_s):
@@ -77,7 +82,7 @@ func sync_agents() -> void:
 		sorters.append(s)
 
 	# Los Piece Flippers arrancan espejo sobre el lateral izquierdo de la mesa.
-	var target_flippers: int = GameState.get_upgrade_level("piece_flipper")
+	var target_flippers: int = mini(GameState.get_upgrade_level("piece_flipper"), MAX_VISIBLE_FLIPPERS)
 	while flippers.size() > target_flippers:
 		var old_f: PieceFlipper = flippers.pop_back()
 		if is_instance_valid(old_f):

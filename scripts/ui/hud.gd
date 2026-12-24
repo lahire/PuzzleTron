@@ -34,6 +34,7 @@ var _btn_fast: Button
 
 var _toast_panel: PanelContainer
 var _toast_label: Label
+var _ach_toast_box: VBoxContainer
 
 var _ref_overlay: PanelContainer
 var _ref_header: Control
@@ -70,6 +71,7 @@ func _ready() -> void:
 	_build_top_credits_bar()
 	_build_bottom_dock()
 	_build_completion_toast()
+	_build_achievement_toast_stack()
 	_build_reference_overlay()
 
 	tutorial_overlay = TutorialOverlay.new()
@@ -98,6 +100,7 @@ func _ready() -> void:
 	)
 	GameState.painting_info_changed.connect(_on_painting_info_changed)
 	GameState.puzzle_completed.connect(_on_puzzle_completed)
+	GameState.achievement_unlocked.connect(_on_achievement_unlocked)
 
 	_refresh_counters()
 	_refresh_automation_buttons()
@@ -390,6 +393,95 @@ func _build_completion_toast() -> void:
 	_toast_label.add_theme_font_size_override("font_size", 15)
 	_toast_label.add_theme_color_override("font_color", Color(0.96, 0.86, 0.44))
 	_toast_panel.add_child(_toast_label)
+
+
+## Crea la pila de notificaciones no bloqueantes (estilo Cookie Clicker) para logros desbloqueados.
+func _build_achievement_toast_stack() -> void:
+	_ach_toast_box = VBoxContainer.new()
+	_ach_toast_box.anchor_left = 0.5
+	_ach_toast_box.anchor_right = 0.5
+	_ach_toast_box.anchor_top = 1.0
+	_ach_toast_box.anchor_bottom = 1.0
+	_ach_toast_box.offset_left = -190.0
+	_ach_toast_box.offset_right = 190.0
+	_ach_toast_box.offset_top = -270.0
+	_ach_toast_box.offset_bottom = -96.0
+	_ach_toast_box.alignment = BoxContainer.ALIGNMENT_END
+	_ach_toast_box.add_theme_constant_override("separation", 6)
+	_ach_toast_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_ach_toast_box)
+
+
+## Muestra una tarjeta temporal de logro en el borde inferior central sin frenar el tablero.
+func _on_achievement_unlocked(ach_id: String) -> void:
+	if _ach_toast_box == null or not GameState.ACHIEVEMENT_DEFS.has(ach_id):
+		return
+	var def: Dictionary = GameState.ACHIEVEMENT_DEFS[ach_id]
+	var card := PanelContainer.new()
+	# Dejamos pasar los clics por el fondo de la tarjeta para no tapar la mesa 3D; solo el botón `×` captura clics.
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.055, 0.082, 0.095, 0.96)
+	sb.border_color = Color(0.96, 0.80, 0.34, 0.95)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(5)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 10
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	card.add_theme_stylebox_override("panel", sb)
+
+	var hb := HBoxContainer.new()
+	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hb.add_theme_constant_override("separation", 8)
+	card.add_child(hb)
+
+	var vb := VBoxContainer.new()
+	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	vb.add_theme_constant_override("separation", 2)
+	hb.add_child(vb)
+
+	var title := Label.new()
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title.text = "★ Achievement Unlocked: %s" % str(def["title"])
+	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_color_override("font_color", Color(0.99, 0.88, 0.44))
+	vb.add_child(title)
+
+	var sub := Label.new()
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sub.text = "%s  (+3%% Cr · +1.5%% Spd)" % str(def["desc"])
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", 11)
+	sub.add_theme_color_override("font_color", Color(0.84, 0.90, 0.88))
+	vb.add_child(sub)
+
+	var close_btn := Button.new()
+	close_btn.text = "×"
+	close_btn.focus_mode = Control.FOCUS_NONE
+	close_btn.custom_minimum_size = Vector2(24, 24)
+	close_btn.pressed.connect(func():
+		if is_instance_valid(card):
+			card.queue_free()
+	)
+	hb.add_child(close_btn)
+
+	_ach_toast_box.add_child(card)
+	# RED FLAG de Godot: `queue_free()` NO saca el hijo del árbol hasta el final del frame,
+	# así que hay que hacer `remove_child()` antes o `get_child_count()` quedaría en loop infinito.
+	while _ach_toast_box.get_child_count() > 3:
+		var oldest: Node = _ach_toast_box.get_child(0)
+		_ach_toast_box.remove_child(oldest)
+		oldest.queue_free()
+
+	card.modulate.a = 0.0
+	# Creamos el tween ligado a `card` (no al HUD) para que muera limpio si el usuario cierra la tarjeta antes.
+	var tw := card.create_tween()
+	tw.tween_property(card, "modulate:a", 1.0, 0.22)
+	tw.tween_interval(4.5)
+	tw.tween_property(card, "modulate:a", 0.0, 0.45)
+	tw.tween_callback(card.queue_free)
 
 
 ## Construye el visor flotante y arrastrable con la imagen completa de referencia (se abre al hacer doble clic en la tapa de la caja).

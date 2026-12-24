@@ -15,6 +15,7 @@ const REFRESH_THROTTLE_SEC: float = 0.16
 
 var _is_open: bool = true
 var _active_tab: String = "shop"
+var _buy_qty: int = 1 # 1, 10, 100 o -1 (Max)
 var _reincarnate_confirm: bool = false
 var _reset_save_confirm: bool = false
 var _dirty: bool = false
@@ -34,20 +35,29 @@ var _tier_card: PanelContainer
 var _tier_title_lbl: Label
 var _tier_desc_lbl: Label
 var _tier_buy_btn: Button
+var _upgrades_tray_box: VBoxContainer
+var _upgrades_tray_grid: GridContainer
+var _upgrades_tray_btns: Dictionary = {}
+var _bulk_buttons: Dictionary = {}
 var _cards: Dictionary = {}
+var _teaser_card: PanelContainer
 
-# Referencias de la pestaña Study (Play-Vows + Research)
+# Referencias de la pestaña Research (Challenges + Mejoras instantáneas)
 var _vow_status_lbl: Label
 var _vow_cards: Dictionary = {}
 var _research_status_lbl: Label
 var _research_bar: ProgressBar
 var _research_cards: Dictionary = {}
 
-# Referencias de la pestaña Potlatch (Prestigio)
+# Referencias de la pestaña Ascend (Prestigio)
 var _epiphany_lbl: Label
 var _reincarnate_info_lbl: Label
 var _reincarnate_btn: Button
 var _skill_cards: Dictionary = {}
+
+# Referencias de la pestaña Trophies (Logros + Buff pasivo)
+var _ach_summary_lbl: Label
+var _ach_cards: Dictionary = {}
 
 # Referencias de la pestaña Style
 var _theme_buttons: Dictionary = {}
@@ -84,6 +94,7 @@ func _ready() -> void:
 	GameState.cosmetic_changed.connect(func(): refresh_all())
 	GameState.void_tables_changed.connect(func(): refresh_all())
 	GameState.gallery_updated.connect(func(_n): _mark_dirty())
+	GameState.achievement_unlocked.connect(func(_a): _mark_dirty())
 
 	_apply_visibility()
 	_select_tab("shop")
@@ -154,6 +165,7 @@ func _build_ui() -> void:
 		["shop", "Shop"],
 		["research", "Research"],
 		["skills", "Ascend"],
+		["trophies", "Trophies"],
 		["style", "Style"],
 	]
 	for spec in tab_specs:
@@ -161,7 +173,7 @@ func _build_ui() -> void:
 		var tlabel: String = spec[1]
 		var tb := _make_flat_button(tlabel, Color(0.10, 0.15, 0.18))
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.add_theme_font_size_override("font_size", 12)
+		tb.add_theme_font_size_override("font_size", 11)
 		tb.pressed.connect(func(): _select_tab(tid))
 		tab_bar.add_child(tb)
 		_tab_buttons[tid] = tb
@@ -175,13 +187,14 @@ func _build_ui() -> void:
 
 	vbox.add_child(HSeparator.new())
 
-	# Construye las 4 páginas scrolleables de entrada y luego solo alterna `visible` al cambiar de pestaña.
+	# Construye las 5 páginas scrolleables de entrada y luego solo alterna `visible` al cambiar de pestaña.
 	_tab_containers["shop"] = _build_shop_tab()
 	_tab_containers["research"] = _build_research_tab()
 	_tab_containers["skills"] = _build_skills_tab()
+	_tab_containers["trophies"] = _build_achievements_tab()
 	_tab_containers["style"] = _build_style_tab()
 
-	for tid in ["shop", "research", "skills", "style"]:
+	for tid in ["shop", "research", "skills", "trophies", "style"]:
 		var sc: Control = _tab_containers[tid]
 		sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		sc.visible = (tid == "shop")
@@ -213,7 +226,7 @@ func _make_scroll_list() -> Array:
 	return [scroll, list]
 
 
-## Arma la pestaña `Shop` instanciando la tarjeta de próximo tamaño y todas las mejoras definidas en `GameState.UPGRADE_ORDER`.
+## Arma la pestaña `Shop`: tarjeta de próximo tamaño, bandeja de mejoras instantáneas, barra Buy 1/10/100/Max y ayudantes.
 func _build_shop_tab() -> Control:
 	var pair := _make_scroll_list()
 	var scroll: ScrollContainer = pair[0]
@@ -222,11 +235,89 @@ func _build_shop_tab() -> Control:
 	_tier_card = _build_tier_unlock_card()
 	list.add_child(_tier_card)
 
+	# Bandeja compacta de mejoras instantáneas de hitos (estilo Cookie Clicker arriba de los ayudantes)
+	_upgrades_tray_box = VBoxContainer.new()
+	_upgrades_tray_box.add_theme_constant_override("separation", 4)
+	_upgrades_tray_box.visible = false
+	list.add_child(_upgrades_tray_box)
+
+	var up_hdr := Label.new()
+	up_hdr.text = "UPGRADES (INSTANT)"
+	up_hdr.add_theme_font_size_override("font_size", 10)
+	up_hdr.add_theme_color_override("font_color", Color(0.54, 0.88, 0.90))
+	_upgrades_tray_box.add_child(up_hdr)
+
+	_upgrades_tray_grid = GridContainer.new()
+	_upgrades_tray_grid.columns = 2
+	_upgrades_tray_grid.add_theme_constant_override("h_separation", 5)
+	_upgrades_tray_grid.add_theme_constant_override("v_separation", 5)
+	_upgrades_tray_box.add_child(_upgrades_tray_grid)
+
+	for rid in GameState.RESEARCH_ORDER:
+		var rdef: Dictionary = GameState.RESEARCH_DEFS[rid]
+		var ubtn := Button.new()
+		ubtn.custom_minimum_size = Vector2(0, 36)
+		ubtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ubtn.focus_mode = Control.FOCUS_NONE
+		ubtn.clip_text = true
+		ubtn.add_theme_font_size_override("font_size", 10)
+		ubtn.tooltip_text = "%s\n%s" % [str(rdef["title"]), str(rdef["desc"])]
+		ubtn.pressed.connect(func():
+			if GameState.start_research(rid):
+				SfxSynth.play("buy", 0.05)
+		)
+		_upgrades_tray_grid.add_child(ubtn)
+		_upgrades_tray_btns[rid] = ubtn
+
+	# Barra de compra en bloque (Buy: 1 | 10 | 100 | Max)
+	var bulk_row := HBoxContainer.new()
+	bulk_row.add_theme_constant_override("separation", 4)
+	list.add_child(bulk_row)
+
+	var bulk_lbl := Label.new()
+	bulk_lbl.text = "Buy:"
+	bulk_lbl.add_theme_font_size_override("font_size", 11)
+	bulk_lbl.add_theme_color_override("font_color", Color(0.84, 0.82, 0.72))
+	bulk_row.add_child(bulk_lbl)
+
+	for bspec in [[1, "1"], [10, "10"], [100, "100"], [-1, "Max"]]:
+		var qty_val: int = int(bspec[0])
+		var qty_lbl: String = str(bspec[1])
+		var bb := _make_flat_button(qty_lbl, Color(0.10, 0.15, 0.18))
+		bb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		bb.add_theme_font_size_override("font_size", 11)
+		bb.pressed.connect(func(): _set_buy_qty(qty_val))
+		bulk_row.add_child(bb)
+		_bulk_buttons[qty_val] = bb
+
 	for id in GameState.UPGRADE_ORDER:
 		var card: Control = _build_upgrade_card(id)
 		list.add_child(card)
 
+	# Tarjeta teaser `???` estilo Cookie Clicker antes del primer Ascenso
+	_teaser_card = _make_card_panel(Color(0.32, 0.28, 0.42))
+	var tvb := VBoxContainer.new()
+	tvb.add_theme_constant_override("separation", 2)
+	_teaser_card.add_child(tvb)
+	var ttitle := Label.new()
+	ttitle.text = "???  (Puzzleverse Tables)"
+	ttitle.add_theme_font_size_override("font_size", 13)
+	ttitle.add_theme_color_override("font_color", Color(0.56, 0.52, 0.66))
+	tvb.add_child(ttitle)
+	var tdesc := Label.new()
+	tdesc.text = "Reach 1,000 pieces and Ascend to reveal cosmic Hall Tables & multipliers."
+	tdesc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tdesc.add_theme_font_size_override("font_size", 10)
+	tdesc.add_theme_color_override("font_color", Color(0.46, 0.48, 0.54))
+	tvb.add_child(tdesc)
+	list.add_child(_teaser_card)
+
 	return scroll
+
+
+func _set_buy_qty(qty: int) -> void:
+	_buy_qty = qty
+	refresh_all()
 
 
 ## Arma la pestaña `Study` con las tarjetas de Play-Vows (Agon) arriba y la mesa de investigaciones temporizadas abajo.
@@ -324,6 +415,7 @@ func _build_research_tab() -> Control:
 	_research_bar.value = 0.0
 	_research_bar.custom_minimum_size = Vector2(0, 14)
 	_research_bar.show_percentage = false
+	_research_bar.visible = false
 	bvb.add_child(_research_bar)
 
 	for rid in GameState.RESEARCH_ORDER:
@@ -412,6 +504,8 @@ func _build_skills_tab() -> Control:
 	_reincarnate_btn = Button.new()
 	_reincarnate_btn.custom_minimum_size = Vector2(0, 32)
 	_reincarnate_btn.focus_mode = Control.FOCUS_NONE
+	_reincarnate_btn.clip_text = true
+	_reincarnate_btn.add_theme_font_size_override("font_size", 12)
 	_reincarnate_btn.pressed.connect(_on_reincarnate_pressed)
 	avb.add_child(_reincarnate_btn)
 
@@ -457,6 +551,68 @@ func _build_skills_tab() -> Control:
 		_skill_cards[sid] = {
 			"level_label": lvl_lbl,
 			"button": btn,
+		}
+
+	return scroll
+
+
+## Arma la pestaña `Trophies` con el resumen del buff pasivo global y la lista de logros bloqueados/desbloqueados.
+func _build_achievements_tab() -> Control:
+	var pair := _make_scroll_list()
+	var scroll: ScrollContainer = pair[0]
+	var list: VBoxContainer = pair[1]
+
+	var banner := _make_card_panel(Color(0.94, 0.78, 0.34))
+	list.add_child(banner)
+	var bvb := VBoxContainer.new()
+	bvb.add_theme_constant_override("separation", 4)
+	banner.add_child(bvb)
+
+	var hdr := Label.new()
+	hdr.text = "ACHIEVEMENTS & PASSIVE BUFF"
+	hdr.add_theme_font_size_override("font_size", 12)
+	hdr.add_theme_color_override("font_color", Color(0.98, 0.86, 0.44))
+	bvb.add_child(hdr)
+
+	_ach_summary_lbl = Label.new()
+	_ach_summary_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ach_summary_lbl.add_theme_font_size_override("font_size", 11)
+	_ach_summary_lbl.add_theme_color_override("font_color", Color(0.84, 0.90, 0.88))
+	bvb.add_child(_ach_summary_lbl)
+
+	for aid in GameState.ACHIEVEMENT_ORDER:
+		var card := _make_card_panel(Color(0.45, 0.48, 0.50))
+		list.add_child(card)
+		var hb := HBoxContainer.new()
+		hb.add_theme_constant_override("separation", 8)
+		card.add_child(hb)
+
+		var badge_lbl := Label.new()
+		badge_lbl.custom_minimum_size = Vector2(40, 32)
+		badge_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		badge_lbl.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		badge_lbl.add_theme_font_size_override("font_size", 12)
+		hb.add_child(badge_lbl)
+
+		var vb := VBoxContainer.new()
+		vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		vb.add_theme_constant_override("separation", 2)
+		hb.add_child(vb)
+
+		var title_lbl := Label.new()
+		title_lbl.add_theme_font_size_override("font_size", 13)
+		vb.add_child(title_lbl)
+
+		var desc_lbl := Label.new()
+		desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		desc_lbl.add_theme_font_size_override("font_size", 10)
+		vb.add_child(desc_lbl)
+
+		_ach_cards[aid] = {
+			"panel": card,
+			"badge_label": badge_lbl,
+			"title_label": title_lbl,
+			"desc_label": desc_lbl,
 		}
 
 	return scroll
@@ -624,6 +780,8 @@ func _build_tier_unlock_card() -> PanelContainer:
 	_tier_buy_btn = Button.new()
 	_tier_buy_btn.custom_minimum_size = Vector2(0, 30)
 	_tier_buy_btn.focus_mode = Control.FOCUS_NONE
+	_tier_buy_btn.clip_text = true
+	_tier_buy_btn.add_theme_font_size_override("font_size", 12)
 	_tier_buy_btn.pressed.connect(_on_buy_tier_pressed)
 	vb.add_child(_tier_buy_btn)
 	return card
@@ -704,8 +862,9 @@ func _select_tab(tid: String) -> void:
 		(_tab_containers[k] as Control).visible = (k == tid)
 	match tid:
 		"shop": _header_title.text = "PUZZLE SHOP"
-		"research": _header_title.text = "CHALLENGES & RESEARCH"
+		"research": _header_title.text = "CHALLENGES & UPGRADES"
 		"skills": _header_title.text = "ASCEND & PERKS"
+		"trophies": _header_title.text = "TROPHIES & BUFFS"
 		"style": _header_title.text = "TABLE STYLE"
 	_refresh_tab_bar()
 	refresh_all()
@@ -777,7 +936,7 @@ func _on_shop_unlocked(unlocked: bool) -> void:
 
 
 func _on_buy_pressed(id: String) -> void:
-	if GameState.buy_upgrade(id):
+	if GameState.buy_upgrade_bulk(id, _buy_qty) > 0:
 		SfxSynth.play("buy", 0.04)
 
 
@@ -809,6 +968,8 @@ func _on_reset_save_pressed() -> void:
 		return
 	_reset_save_confirm = false
 	_reset_save_btn.text = "Reset Save"
+	_buy_qty = 1
+	_select_tab("shop")
 	request_reset_save.emit()
 
 
@@ -845,6 +1006,8 @@ func refresh_all() -> void:
 			_refresh_research_tab()
 		"skills":
 			_refresh_skills_tab()
+		"trophies":
+			_refresh_achievements_tab()
 		"style":
 			_refresh_style_tab()
 
@@ -890,6 +1053,40 @@ func _refresh_shop_tab() -> void:
 		_tier_buy_btn.disabled = true
 		_style_buy_button(_tier_buy_btn, Color(0.12, 0.16, 0.18), Color(0.5, 0.55, 0.58))
 
+	# Refresca bandeja de mejoras instantáneas disponibles en la parte superior del Shop
+	var visible_upgrades: int = 0
+	for rid in GameState.RESEARCH_ORDER:
+		if not _upgrades_tray_btns.has(rid):
+			continue
+		var ubtn: Button = _upgrades_tray_btns[rid]
+		var show_u: bool = (not GameState.has_research(rid)) and GameState.is_research_unlocked(rid)
+		ubtn.visible = show_u
+		if not show_u:
+			continue
+		visible_upgrades += 1
+		var rdef: Dictionary = GameState.RESEARCH_DEFS[rid]
+		var rcost: BigNumber = GameState.get_research_cost(rid)
+		var can_u: bool = GameState.can_start_research(rid)
+		ubtn.text = "%s\n%s Cr" % [str(rdef["title"]), rcost.format(1)]
+		ubtn.disabled = not can_u
+		if can_u:
+			_style_buy_button(ubtn, Color(0.14, 0.34, 0.36), Color(0.98, 0.96, 0.86), Color(0.42, 0.88, 0.92))
+		else:
+			_style_buy_button(ubtn, Color(0.08, 0.11, 0.13), Color(0.48, 0.54, 0.56), Color(0.22, 0.28, 0.32))
+	if _upgrades_tray_box != null:
+		_upgrades_tray_box.visible = visible_upgrades > 0
+
+	# Refresca botones de compra en bloque (1 / 10 / 100 / Max)
+	for q in _bulk_buttons.keys():
+		var bb: Button = _bulk_buttons[q]
+		var sel: bool = (int(q) == _buy_qty)
+		_style_buy_button(
+			bb,
+			Color(0.24, 0.38, 0.36) if sel else Color(0.09, 0.13, 0.16),
+			Color(0.99, 0.95, 0.78) if sel else Color(0.72, 0.78, 0.78),
+			Color(0.92, 0.78, 0.36) if sel else Color(0.28, 0.32, 0.34)
+		)
+
 	for id in GameState.UPGRADE_ORDER:
 		if not _cards.has(id):
 			continue
@@ -906,22 +1103,36 @@ func _refresh_shop_tab() -> void:
 		var btn: Button = refs["buy_button"]
 		var accent: Color = refs["accent"]
 
-		lvl_lbl.text = "Owned: %d / %d" % [lvl, max_lvl]
+		lvl_lbl.text = ("Owned: %d / %d" % [lvl, max_lvl]) if max_lvl > 0 else ("Owned: %d" % lvl)
 		var maxed: bool = GameState.is_upgrade_maxed(id)
-		var affordable: bool = GameState.can_afford(id)
 
 		if maxed:
 			btn.text = "MAXED"
 			btn.disabled = true
 			_style_buy_button(btn, Color(0.12, 0.16, 0.18), Color(0.5, 0.55, 0.58))
 		else:
-			var cost_str: String = GameState.get_upgrade_cost(id).format(1)
-			btn.text = "Hire / Buy  —  %s Cr" % cost_str
+			var max_n: int = GameState.get_max_affordable_count(id) if _buy_qty <= 0 else 0
+			var eff_qty: int = _buy_qty
+			if _buy_qty <= 0:
+				eff_qty = maxi(max_n, 1)
+			elif max_lvl > 0:
+				eff_qty = mini(_buy_qty, maxi(max_lvl - lvl, 1))
+			var cost_bn: BigNumber = GameState.get_bulk_upgrade_cost(id, eff_qty)
+			var affordable: bool = (max_n > 0) if _buy_qty <= 0 else GameState.credits.gte(cost_bn)
+			if _buy_qty <= 0:
+				btn.text = ("Buy Max (x%d)  —  %s Cr" % [max_n, cost_bn.format(1)]) if max_n > 0 else ("Buy Max (x0)  —  %s Cr" % cost_bn.format(1))
+			elif eff_qty == 1:
+				btn.text = "Hire / Buy  —  %s Cr" % cost_bn.format(1)
+			else:
+				btn.text = "Buy x%d  —  %s Cr" % [eff_qty, cost_bn.format(1)]
 			btn.disabled = not affordable
 			if affordable:
 				_style_buy_button(btn, accent.darkened(0.55), Color(0.98, 0.95, 0.84), accent)
 			else:
 				_style_buy_button(btn, Color(0.08, 0.11, 0.13), Color(0.46, 0.52, 0.54), Color(0.2, 0.25, 0.28))
+
+	if _teaser_card != null:
+		_teaser_card.visible = (not GameState.is_void_era_unlocked()) and GameState.unlocked_tier_max >= 2
 
 
 ## Actualiza el estado de cada Play-Vow (intacto/en cola/disponible) y el avance/requisitos de las investigaciones en `Study`.
@@ -957,14 +1168,9 @@ func _refresh_research_tab() -> void:
 			vbtn.text = "Enable Challenge"
 			_style_buy_button(vbtn, Color(0.11, 0.15, 0.17), Color(0.86, 0.88, 0.84), Color(0.36, 0.34, 0.26))
 
-	if GameState.active_research_id.is_empty():
-		_research_status_lbl.text = "Research Desk Idle — choose a timed project below to teach your helpers smarter techniques."
-		_research_bar.value = 0.0
-	else:
-		var dur: float = GameState.get_active_research_duration()
-		_on_research_progress(GameState.active_research_id, GameState.active_research_elapsed, dur)
+	_research_status_lbl.text = "Instant Milestone Upgrades — unlock smarter helper techniques immediately (also shown in Shop)."
+	_research_bar.visible = false
 
-	var spd_mult: float = GameState.get_research_speed_multiplier()
 	for rid in GameState.RESEARCH_ORDER:
 		if not _research_cards.has(rid):
 			continue
@@ -972,17 +1178,12 @@ func _refresh_research_tab() -> void:
 		var def: Dictionary = GameState.RESEARCH_DEFS[rid]
 		var dur_lbl: Label = refs["dur_label"]
 		var btn: Button = refs["button"]
-		var eff_dur: float = float(def["duration"]) / spd_mult
-		dur_lbl.text = "%.0fs" % eff_dur
+		dur_lbl.text = "INSTANT"
 
 		if GameState.has_research(rid):
-			btn.text = "COMPLETED ✓"
+			btn.text = "UNLOCKED ✓"
 			btn.disabled = true
 			_style_buy_button(btn, Color(0.10, 0.24, 0.20), Color(0.66, 0.96, 0.82), Color(0.28, 0.68, 0.54))
-		elif GameState.active_research_id == rid:
-			btn.text = "RESEARCHING..."
-			btn.disabled = true
-			_style_buy_button(btn, Color(0.14, 0.30, 0.36), Color(0.86, 0.98, 1.0), Color(0.38, 0.84, 0.94))
 		elif not GameState.is_research_unlocked(rid):
 			var reqs: Array = def.get("requires", [])
 			var req_name: String = str(GameState.RESEARCH_DEFS.get(str(reqs[0]), {}).get("title", "Previous")) if not reqs.is_empty() else "Locked"
@@ -990,14 +1191,51 @@ func _refresh_research_tab() -> void:
 			btn.disabled = true
 			_style_buy_button(btn, Color(0.08, 0.10, 0.12), Color(0.48, 0.52, 0.56))
 		else:
-			var cost_bn := BigNumber.from_float(float(def["cost"]))
+			var cost_bn: BigNumber = GameState.get_research_cost(rid)
 			var can_start: bool = GameState.can_start_research(rid)
-			btn.text = "Study  —  %s Cr" % cost_bn.format(1)
+			btn.text = "Unlock  —  %s Cr" % cost_bn.format(1)
 			btn.disabled = not can_start
 			if can_start:
 				_style_buy_button(btn, Color(0.14, 0.34, 0.36), Color(0.98, 0.96, 0.86), Color(0.36, 0.82, 0.86))
 			else:
 				_style_buy_button(btn, Color(0.08, 0.11, 0.13), Color(0.46, 0.52, 0.54))
+
+
+## Actualiza el contador de logros, el buff pasivo global y el estado desbloqueado/oculto de cada trofeo.
+func _refresh_achievements_tab() -> void:
+	var unlocked_cnt: int = GameState.get_achievement_count()
+	var total_cnt: int = GameState.ACHIEVEMENT_ORDER.size()
+	var pct: int = int(round((float(unlocked_cnt) / float(maxi(total_cnt, 1))) * 100.0))
+	var cr_bonus_pct: int = int(round((GameState.get_achievement_credit_multiplier() - 1.0) * 100.0))
+	var spd_bonus_pct: float = (GameState.get_achievement_speed_multiplier() - 1.0) * 100.0
+	_ach_summary_lbl.text = (
+		"Unlocked: %d / %d (%d%%)\nPermanent Passive Buff: +%d%% Credits/piece  ·  +%.1f%% Helper Speed\n(Each achievement permanently boosts your entire game!)"
+		% [unlocked_cnt, total_cnt, pct, cr_bonus_pct, spd_bonus_pct]
+	)
+
+	for aid in GameState.ACHIEVEMENT_ORDER:
+		if not _ach_cards.has(aid):
+			continue
+		var refs: Dictionary = _ach_cards[aid]
+		var unlocked: bool = GameState.is_achievement_unlocked(aid)
+		var def: Dictionary = GameState.ACHIEVEMENT_DEFS[aid]
+		var badge_lbl: Label = refs["badge_label"]
+		var title_lbl: Label = refs["title_label"]
+		var desc_lbl: Label = refs["desc_label"]
+		if unlocked:
+			badge_lbl.text = "[%s]" % str(def.get("badge", "★"))
+			badge_lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.42))
+			title_lbl.text = str(def["title"])
+			title_lbl.add_theme_color_override("font_color", Color(0.98, 0.94, 0.80))
+			desc_lbl.text = "%s\n\"%s\"" % [str(def["desc"]), str(def.get("quote", ""))]
+			desc_lbl.add_theme_color_override("font_color", Color(0.76, 0.84, 0.82))
+		else:
+			badge_lbl.text = "[?]"
+			badge_lbl.add_theme_color_override("font_color", Color(0.55, 0.34, 0.36))
+			title_lbl.text = "???"
+			title_lbl.add_theme_color_override("font_color", Color(0.52, 0.56, 0.58))
+			desc_lbl.text = "Keep puzzling to discover this achievement."
+			desc_lbl.add_theme_color_override("font_color", Color(0.42, 0.46, 0.48))
 
 
 ## Actualiza la Epifanía pendiente por prestigiar, el botón de Potlatch y los niveles/costos del árbol permanente.
