@@ -8,11 +8,11 @@ Aquí vive toda la simulación física y espacial del rompecabezas en 3D: desde 
 | :--- | :--- |
 | [`jigsaw_generator.gd`](jigsaw_generator.gd) | `JigsawGenerator`: genera signos de encastre (`h_edges`, `v_edges`), `shape_code` y agrupa colores con K-means++ determinista para las bandejas. |
 | [`jigsaw_mesh_builder.gd`](jigsaw_mesh_builder.gd) | `JigsawMeshBuilder`: construye cada pieza como un `ArrayMesh` de 2 superficies (arte superior + borde de cartón 3D) usando curvas Bézier cúbicas de 3 segmentos estilo Draradech. |
-| [`puzzle_piece.gd`](puzzle_piece.gd) | `PuzzlePiece`: nodo de cada pieza; gestiona volteo (`toggle_flip`), elevación, hover y parámetros *per-instance* del shader. |
+| [`puzzle_piece.gd`](puzzle_piece.gd) | `PuzzlePiece`: nodo de cada pieza; gestiona volteo (`toggle_flip() -> bool`, `is_flipping()`), elevación, hover y parámetros *per-instance* del shader. |
 | [`puzzle_cluster.gd`](puzzle_cluster.gd) | `PuzzleCluster`: agrupa piezas conectadas, mantiene `origin_world_pos`, rotación discreta y `frontier_pieces` libres para acelerar búsquedas. |
-| [`puzzle_board.gd`](puzzle_board.gd) | `PuzzleBoard`: orquesta la mesa principal, *raycasting*, arrastre, *auto-aim* de encastre (`AUTO_AIM_ROT_TOL_RAD`), barajado y construcción de puzzles. |
-| [`sorting_plate.gd`](sorting_plate.gd) | `SortingPlate`: bandeja móvil por grupo de color que da bonos de velocidad y precisión a los ayudantes. |
-| [`puzzle_box.gd`](puzzle_box.gd) / [`puzzle_box_bottom.gd`](puzzle_box_bottom.gd) | Tapa con el arte de referencia (y velo del voto `blind_canvas`) + base de caja que hereda de `SortingPlate` como bandeja gratuita. |
+| [`puzzle_board.gd`](puzzle_board.gd) | `PuzzleBoard`: orquesta la mesa principal, *raycasting*, arrastre, rotación (`R`/`Q`/`E` + rueda), *auto-aim* de encastre (`AUTO_AIM_ROT_TOL_RAD`), señales de tutorial, barajado y construcción de puzzles. |
+| [`sorting_plate.gd`](sorting_plate.gd) | `SortingPlate`: bandeja móvil por grupo de color que da bonos a los ayudantes y conserva la rotación de las piezas soltadas. |
+| [`puzzle_box.gd`](puzzle_box.gd) / [`puzzle_box_bottom.gd`](puzzle_box_bottom.gd) | Tapa con el arte de referencia (y velo del desafío `blind_canvas`) + base de caja que hereda de `SortingPlate` como bandeja gratuita con margen interior para las pestañas. |
 | [`table_furniture.gd`](table_furniture.gd) | Mesas procedurales (`FeltTable`, patas, esquineros de bronce) con `build()` y `resize()` separados. |
 | [`hall_manager.gd`](hall_manager.gd) / [`hall_table.gd`](hall_table.gd) | `HallManager` y `HallTable`: administran hasta 8 mesas visibles alrededor de la mesa central e ingresos pasivos del multiverso. |
 

@@ -14,8 +14,9 @@ Suite automatizada pensada para ejecutarse en modo *headless* (`make test`) y de
 1. **`_test_big_number`:** Sumas en `1e20` y formato científico (`3.50e20`).
 2. **`_test_draradech_meshes`:** Topología de `300` piezas (`20x15`), 2 superficies por `ArrayMesh` y *winding* horario correcto para caras `+Y`.
 3. **`_test_painting_library_no_repeat`:** Carga local de `>= 100` pinturas y regla de no repetición en 10 obras seguidas.
-4. **`_test_main_scene_full_loop`:** Instancia `res://scenes/main.tscn` completa y valida `SfxSynth.muted == true`, `PuzzleBox`, doble clic sobre el box proyectado con `cam.unproject_position()`, overlay de referencia, volteo/rotación/encastre, `SortingPlate`, `AgentManager` (incluyendo *Blink-Teleport*), tablero de `1000` piezas, límites de mesa, votos (`blind_canvas`, `pure_hand`, `shadow_spread`), investigación, cosméticos, *Potlatch* y `HallManager`.
-5. **`_test_save_manager_roundtrip`:** Serialización y deserialización completa de `SaveManager`.
+4. **`_test_main_scene_full_loop`:** Instancia `res://scenes/main.tscn` completa y valida `SfxSynth.muted == true`, `PuzzleBox`, doble clic sobre el box proyectado con `cam.unproject_position()`, overlay de referencia, volteo/rotación/encastre, `SortingPlate`, `AgentManager` (incluyendo *Blink-Teleport*), tablero de `1000` piezas, límites de mesa, desafíos (`blind_canvas`, `pure_hand`, `shadow_spread`), mejoras instantáneas, cosméticos, Ascenso (con bloqueo anti-spam) y `HallManager`.
+5. **`_test_tutorial_and_trackpad_ux`:** Verifica `TutorialOverlay` (altura compacta, pasos 1→4 con `0/3` flips y cierre al abrir la tienda), rotación con `R`, preservación de rotación en bandejas, activación estricta de Blink por velocidad, reparto de `PieceFlipper` en Blink, botón clickeable `ENTER THE PUZZLEVERSE!`, compra en bloque (`10x`), asistentes sin tope + límite visual 3D (`24`), logros + buff pasivo y toasts en el HUD.
+6. **`_test_save_manager_roundtrip`:** Serialización y deserialización completa de `SaveManager` (incluyendo `tutorial_completed`, `current_painting_id`, `total_pieces_connected` y `unlocked_achievements`).
 
 ## Decisiones de diseño ("¿Por qué así y no de la forma obvia?")
 

@@ -33,7 +33,7 @@ Each folder includes an educational technical guide (in Spanish) covering busine
 | [`scripts/core/`](scripts/core/README.md) | `GameCatalog`, autoloads (`GameState`, `SaveManager`, `SfxSynth`), `BigNumber`, and `PaintingLibrary`. |
 | [`scripts/puzzle/`](scripts/puzzle/README.md) | Draradech generation, `ArrayMesh` building, 3D board, clusters, sorting plates, tables, and the Atelier Hall. |
 | [`scripts/agents/`](scripts/agents/README.md) | Autonomous helpers (`AutoCursor`, `ColorSorter`, `PieceFlipper`) and Blink-Teleport mode. |
-| [`scripts/ui/`](scripts/ui/README.md) | `HUD`, `ShopSidebar` (4 tabs), and the Gallery modal. |
+| [`scripts/ui/`](scripts/ui/README.md) | `HUD` (with achievement toast stack), `ShopSidebar` (5 tabs, bulk buy, instant upgrades, Trophies), `TutorialOverlay`, and the Gallery modal. |
 | [`scripts/camera/`](scripts/camera/README.md) | Orbital `TableCamera` with 1:1 table-plane panning. |
 | [`shaders/`](shaders/README.md) | Spatial piece shader (per-instance `piece_state`) and procedural felt shader. |
 | [`tests/`](tests/README.md) | Headless smoke test suite validating geometry, economy, agents, and save/load. |
