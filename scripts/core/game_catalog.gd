@@ -80,6 +80,28 @@ class PaletteId:
 	const EMBER_GOLD: String = "ember_gold"
 
 
+## Identificadores tipados de logros (estilo Cookie Clicker).
+class AchievementId:
+	const FIRST_CLICK: String = "first_click"
+	const PIECES_100: String = "pieces_100"
+	const PIECES_1000: String = "pieces_1000"
+	const FIRST_PUZZLE: String = "first_puzzle"
+	const PUZZLES_5: String = "puzzles_5"
+	const PUZZLES_20: String = "puzzles_20"
+	const FIRST_HELPER: String = "first_helper"
+	const HANDS_10: String = "hands_10"
+	const HANDS_50: String = "hands_50"
+	const BLINK_ONLINE: String = "blink_online"
+	const FIRST_UPGRADE: String = "first_upgrade"
+	const ALL_UPGRADES: String = "all_upgrades"
+	const FIRST_CHALLENGE: String = "first_challenge"
+	const CREDITS_1M: String = "credits_1m"
+	const FIRST_ASCEND: String = "first_ascend"
+	const ASCEND_3: String = "ascend_3"
+	const HALL_OWNER: String = "hall_owner"
+	const COSMIC_OPUS: String = "cosmic_opus"
+
+
 ## Curva de progresión de tamaños de rompecabezas: Acto I (50 -> 1,000) y Acto II (10K -> 1e20).
 const TIERS: Array[Dictionary] = [
 	{
@@ -202,10 +224,10 @@ const TIERS: Array[Dictionary] = [
 const UPGRADE_DEFS: Dictionary = {
 	UpgradeId.AUTO_CURSOR: {
 		"title": "Mano Fantasma",
-		"desc": "Una mano automática que agarra y conecta piezas por vos.",
+		"desc": "Una mano automática que agarra y conecta piezas por vos. Sin límite de compra.",
 		"base_cost": 10.0,
 		"growth": 1.48,
-		"max_level": 10000,
+		"max_level": 0,
 		"accent": Color(0.263, 0.778, 0.784, 1.0),
 		"void_only": false,
 	},
@@ -214,7 +236,7 @@ const UPGRADE_DEFS: Dictionary = {
 		"desc": "Un asistente que agrupa y ordena las piezas sueltas por color.",
 		"base_cost": 15.0,
 		"growth": 1.55,
-		"max_level": 12,
+		"max_level": 0,
 		"accent": Color(0.76, 0.44, 0.78),
 		"void_only": false,
 	},
@@ -223,7 +245,7 @@ const UPGRADE_DEFS: Dictionary = {
 		"desc": "Da vuelta automáticamente las piezas que salen boca abajo.",
 		"base_cost": 20.0,
 		"growth": 1.48,
-		"max_level": 12,
+		"max_level": 0,
 		"accent": Color(0.95, 0.72, 0.26),
 		"void_only": false,
 	},
@@ -247,10 +269,10 @@ const UPGRADE_DEFS: Dictionary = {
 	},
 	UpgradeId.CURSOR_AGILITY: {
 		"title": "Muñeca Firme",
-		"desc": "+22% de velocidad de movimiento para todos los asistentes de la mesa.",
+		"desc": "+22% de velocidad para todos los asistentes. En Nv. 4 activa el modo Blink.",
 		"base_cost": 35.0,
 		"growth": 1.55,
-		"max_level": 15,
+		"max_level": 0,
 		"accent": Color(0.92, 0.56, 0.34),
 		"void_only": false,
 	},
@@ -259,35 +281,35 @@ const UPGRADE_DEFS: Dictionary = {
 		"desc": "Aumenta los créditos que ganás por cada pieza y cada rompecabezas completado.",
 		"base_cost": 50.0,
 		"growth": 1.82,
-		"max_level": 35,
+		"max_level": 0,
 		"accent": Color(0.94, 0.80, 0.36),
 		"void_only": false,
 	},
-	# --- Mejoras de Atelier Hall (visibles después del primer Prestige) ---
+	# --- Mejoras de Puzzle Hall (visibles después del primer Ascenso) ---
 	UpgradeId.HALL_TABLE: {
-		"title": "Mesa del Atelier",
-		"desc": "Agrega una mesa adicional en tu salón de Atelier para armar otros cuadros en paralelo y generar créditos pasivamente.",
+		"title": "Mesa del Salón",
+		"desc": "Agrega una mesa adicional en tu salón para armar otros cuadros en paralelo y generar créditos pasivamente.",
 		"base_cost": 2500.0,
 		"growth": 1.62,
-		"max_level": 50,
+		"max_level": 0,
 		"accent": Color(0.78, 0.62, 0.34),
 		"void_only": true,
 	},
 	UpgradeId.GUILD_PATRONAGE: {
 		"title": "Mecenazgo del Gremio",
-		"desc": "Multiplica los créditos pasivos que generan todas tus mesas del Atelier.",
+		"desc": "Multiplica los créditos pasivos que generan todas tus mesas del Salón.",
 		"base_cost": 12000.0,
 		"growth": 1.85,
-		"max_level": 30,
+		"max_level": 0,
 		"accent": Color(0.42, 0.80, 0.82),
 		"void_only": true,
 	},
 	UpgradeId.GRAND_CHAPTERS: {
 		"title": "Salas en Serie",
-		"desc": "Multiplica x10 la cantidad efectiva de mesas en tu Atelier para escalar el ingreso pasivo sin llenar el salón.",
+		"desc": "Multiplica x10 la cantidad efectiva de mesas en tu Salón para escalar el ingreso pasivo.",
 		"base_cost": 100000.0,
 		"growth": 2.40,
-		"max_level": 24,
+		"max_level": 0,
 		"accent": Color(0.86, 0.56, 0.94),
 		"void_only": true,
 	},
@@ -415,8 +437,8 @@ const SKILL_DEFS: Dictionary = {
 		"max_level": 5,
 	},
 	SkillId.SCHOLARLY_FOCUS: {
-		"title": "Foco Académico",
-		"desc": "Aumenta la velocidad de todas tus investigaciones (+50% por nivel).",
+		"title": "Beca de Mejoras",
+		"desc": "Abarata todas las mejoras instantáneas de técnicas (-15% de costo por nivel).",
 		"base_cost": 2,
 		"growth": 2.0,
 		"max_level": 4,
@@ -585,4 +607,139 @@ const HELPER_PALETTE_ORDER: Array[String] = [
 	PaletteId.GILDED,
 	PaletteId.ASTRAL_CYAN,
 	PaletteId.EMBER_GOLD,
+]
+
+
+## Catálogo de logros (estilo Cookie Clicker): cada logro desbloqueado otorga un pequeño buff pasivo global permanente
+## (+3% Créditos por pieza y +1.5% velocidad de asistentes) que persiste entre Ascensos.
+const ACHIEVEMENT_DEFS: Dictionary = {
+	AchievementId.FIRST_CLICK: {
+		"title": "First Snap",
+		"desc": "Connect your very first pair of puzzle pieces.",
+		"quote": "Every masterpiece starts with two cardboard tabs.",
+		"badge": "1+",
+	},
+	AchievementId.PIECES_100: {
+		"title": "Getting the Hang of It",
+		"desc": "Connect 100 total puzzle pieces.",
+		"quote": "Your neck already hurts a little.",
+		"badge": "100",
+	},
+	AchievementId.PIECES_1000: {
+		"title": "Cardboard Sommelier",
+		"desc": "Connect 1,000 total puzzle pieces.",
+		"quote": "You can smell a corner piece from across the room.",
+		"badge": "1K",
+	},
+	AchievementId.FIRST_PUZZLE: {
+		"title": "Framed & Hung",
+		"desc": "Complete your first painting.",
+		"quote": "Time to glue it? No, sweep it off and open another box.",
+		"badge": "I",
+	},
+	AchievementId.PUZZLES_5: {
+		"title": "Gallery Regular",
+		"desc": "Complete 5 paintings.",
+		"quote": "Your living room table is no longer for dinner.",
+		"badge": "V",
+	},
+	AchievementId.PUZZLES_20: {
+		"title": "Museum Curator",
+		"desc": "Complete 20 paintings.",
+		"quote": "Wikimedia Commons just sent you a thank-you card.",
+		"badge": "XX",
+	},
+	AchievementId.FIRST_HELPER: {
+		"title": "Lend a Hand",
+		"desc": "Hire your first Mano Fantasma.",
+		"quote": "Slightly clumsy, completely tireless.",
+		"badge": "H1",
+	},
+	AchievementId.HANDS_10: {
+		"title": "Helping Swarm",
+		"desc": "Own 10 Mano Fantasmas at once.",
+		"quote": "Too many cooks? Not on a jigsaw table.",
+		"badge": "H10",
+	},
+	AchievementId.HANDS_50: {
+		"title": "Infinite Fingers",
+		"desc": "Own 50 Mano Fantasmas at once.",
+		"quote": "The table hums with spectral efficiency.",
+		"badge": "H50",
+	},
+	AchievementId.BLINK_ONLINE: {
+		"title": "Nothing Personnel",
+		"desc": "Activate Blink teleport mode (Muñeca Firme Lv. 4).",
+		"quote": "Walking across felt is so last century.",
+		"badge": "BLK",
+	},
+	AchievementId.FIRST_UPGRADE: {
+		"title": "Sharp Technique",
+		"desc": "Unlock your first milestone upgrade.",
+		"quote": "Work smarter, snap faster.",
+		"badge": "UP",
+	},
+	AchievementId.ALL_UPGRADES: {
+		"title": "Grandmaster Technique",
+		"desc": "Unlock every milestone upgrade in a single run.",
+		"quote": "You see the Matrix of interlocking tabs.",
+		"badge": "MAX",
+	},
+	AchievementId.FIRST_CHALLENGE: {
+		"title": "Show-Off",
+		"desc": "Finish a painting with at least one Challenge active.",
+		"quote": "No box cover? No problem.",
+		"badge": "★",
+	},
+	AchievementId.CREDITS_1M: {
+		"title": "Cardboard Millionaire",
+		"desc": "Earn 1M total Credits in a single run.",
+		"quote": "Turns out public-domain art pays very well.",
+		"badge": "$1M",
+	},
+	AchievementId.FIRST_ASCEND: {
+		"title": "Welcome to the Puzzleverse",
+		"desc": "Ascend for the first time.",
+		"quote": "Everything is a puzzle if you zoom out far enough.",
+		"badge": "ASC",
+	},
+	AchievementId.ASCEND_3: {
+		"title": "Serial Ascender",
+		"desc": "Ascend 3 times.",
+		"quote": "The void below the table is starting to look cozy.",
+		"badge": "A3",
+	},
+	AchievementId.HALL_OWNER: {
+		"title": "Table Tycoon",
+		"desc": "Own 5 Hall Tables at once.",
+		"quote": "A whole warehouse of parallel masterpieces.",
+		"badge": "H5",
+	},
+	AchievementId.COSMIC_OPUS: {
+		"title": "1e20 Pieces Later",
+		"desc": "Unlock the 1e20 Opus Exorbitante tier.",
+		"quote": "Humanly impossible, mathematically inevitable.",
+		"badge": "e20",
+	},
+}
+
+const ACHIEVEMENT_ORDER: Array[String] = [
+	AchievementId.FIRST_CLICK,
+	AchievementId.PIECES_100,
+	AchievementId.PIECES_1000,
+	AchievementId.FIRST_PUZZLE,
+	AchievementId.PUZZLES_5,
+	AchievementId.PUZZLES_20,
+	AchievementId.FIRST_HELPER,
+	AchievementId.HANDS_10,
+	AchievementId.HANDS_50,
+	AchievementId.BLINK_ONLINE,
+	AchievementId.FIRST_UPGRADE,
+	AchievementId.ALL_UPGRADES,
+	AchievementId.FIRST_CHALLENGE,
+	AchievementId.CREDITS_1M,
+	AchievementId.FIRST_ASCEND,
+	AchievementId.ASCEND_3,
+	AchievementId.HALL_OWNER,
+	AchievementId.COSMIC_OPUS,
 ]

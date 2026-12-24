@@ -796,6 +796,10 @@ func _test_save_manager_roundtrip() -> void:
 	GameState.active_helper_palette = GameCatalog.PaletteId.ASTRAL_CYAN
 
 	GameState.tutorial_completed = true
+	GameState.current_painting_id = "mona_test"
+	GameState.total_pieces_connected = 250
+	GameState.unlocked_achievements[GameCatalog.AchievementId.FIRST_CLICK] = true
+	GameState.unlocked_achievements[GameCatalog.AchievementId.PIECES_100] = true
 	_assert(SaveManager.save_game(test_path), "Fase 2: SaveManager escribe el guardado JSON correctamente")
 	GameState.reset_state()
 	_assert(GameState.credits.is_zero() and GameState.reincarnation_count == 0 and not GameState.tutorial_completed, "Fase 2: Reset limpia el estado antes de verificar la carga")
@@ -807,6 +811,7 @@ func _test_save_manager_roundtrip() -> void:
 	_assert(GameState.reincarnation_count == 2 and GameState.epiphany == 33 and GameState.get_skill_level(GameCatalog.SkillId.GALLERY_MASTERY) == 3, "Fase 2: Guardar/Cargar preserva Potlatch, Epifanía y Habilidades de Prestigio")
 	_assert(GameState.is_painting_solved("mona_test") and GameState.get_painting_seals("mona_test") == 2 and GameState.is_vow_selected(GameCatalog.VowId.BLIND_CANVAS) and GameState.active_table_theme == GameCatalog.ThemeId.ROYAL_AMETHYST and GameState.active_helper_palette == GameCatalog.PaletteId.ASTRAL_CYAN, "Fase 2: Guardar/Cargar preserva Galería, Sellos de Obra Maestra, Votos y Cosméticos")
 	_assert(GameState.tutorial_completed, "UX: Guardar/Cargar preserva el estado tutorial_completed")
+	_assert(GameState.current_painting_id == "mona_test" and GameState.total_pieces_connected == 250 and GameState.is_achievement_unlocked(GameCatalog.AchievementId.PIECES_100), "Fase 3: Guardar/Cargar preserva el cuadro actual, piezas conectadas y logros desbloqueados")
 
 	SaveManager.delete_save(test_path)
 
@@ -897,6 +902,20 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	_assert(not shop._tier_buy_btn.disabled and shop._tier_buy_btn.text.contains("PUZZLEVERSE"), "UX: El botón 'ENTER THE PUZZLEVERSE!' queda habilitado al vencer 1,000 piezas")
 	shop._on_buy_tier_pressed()
 	_assert(shop._active_tab == "skills", "UX: Hacer clic en 'ENTER THE PUZZLEVERSE!' abre directamente la pestaña Ascend")
+
+	# 7. Fase 3: Compra en bloque (10x / Max), asistentes sin límite con tope visual 3D, mejoras instantáneas y logros + buff pasivo
+	GameState.reset_state()
+	GameState.add_credits(BigNumber.from_parts(1.0, 12))
+	var bought_10: int = GameState.buy_upgrade_bulk(GameCatalog.UpgradeId.AUTO_CURSOR, 10)
+	_assert(bought_10 == 10 and GameState.get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR) == 10, "Fase 3: buy_upgrade_bulk(10) compra 10 Mano Fantasma en un clic")
+	var bought_more: int = GameState.buy_upgrade_bulk(GameCatalog.UpgradeId.AUTO_CURSOR, 25)
+	_assert(bought_more == 25 and not GameState.is_upgrade_maxed(GameCatalog.UpgradeId.AUTO_CURSOR), "Fase 3: Mano Fantasma no tiene límite artificial de nivel (owned=35)")
+	agent_mgr.sync_agents()
+	_assert(agent_mgr.cursors.size() == AgentManager.MAX_VISIBLE_CURSORS, "Fase 3: AgentManager limita las manos 3D físicas a 24 para cuidar el FPS")
+	_assert(GameState.start_research(GameCatalog.ResearchId.BORDER_INTUITION) and GameState.has_research(GameCatalog.ResearchId.BORDER_INTUITION), "Fase 3: Las mejoras de hitos se desbloquean al instante sin barra de espera")
+	_assert(GameState.is_achievement_unlocked(GameCatalog.AchievementId.FIRST_HELPER) and GameState.is_achievement_unlocked(GameCatalog.AchievementId.HANDS_10) and GameState.is_achievement_unlocked(GameCatalog.AchievementId.FIRST_UPGRADE), "Fase 3: Los logros se desbloquean automáticamente al cumplir hitos")
+	_assert(GameState.get_achievement_credit_multiplier() > 1.0 and GameState.get_achievement_speed_multiplier() > 1.0, "Fase 3: Los logros desbloqueados otorgan buff pasivo global de Créditos y velocidad")
+	_assert(hud._ach_toast_box.get_child_count() > 0, "Fase 3: Desbloquear logros muestra tarjetas de notificación no bloqueantes en el HUD")
 
 	main_inst.queue_free()
 	await get_tree().process_frame

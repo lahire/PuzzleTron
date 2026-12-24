@@ -31,6 +31,7 @@ signal table_size_changed(table_tier: int)
 signal void_tables_changed()
 signal vows_changed()
 signal tutorial_completed_changed(completed: bool)
+signal achievement_unlocked(achievement_id: String)
 
 enum PuzzleMode {
 	HANDS_ON = GameCatalog.PuzzleMode.HANDS_ON,       # Juego manual
@@ -77,6 +78,8 @@ var _sim_clock: float = 0.0
 
 # --- el Meta persiste entre resets ---
 var solved_paintings: Dictionary = {} # painting_id -> { "solve_count": int, "best_pieces": int }
+var unlocked_achievements: Dictionary = {} # achievement_id -> true (persiste entre Ascensos)
+var total_pieces_connected: int = 0
 var has_conquered_1000: bool = false
 var reincarnation_count: int = 0
 var epiphany: int = 0
@@ -102,6 +105,11 @@ const TABLE_THEMES := GameCatalog.TABLE_THEMES
 const TABLE_THEME_ORDER := GameCatalog.TABLE_THEME_ORDER
 const HELPER_PALETTES := GameCatalog.HELPER_PALETTES
 const HELPER_PALETTE_ORDER := GameCatalog.HELPER_PALETTE_ORDER
+const ACHIEVEMENT_DEFS := GameCatalog.ACHIEVEMENT_DEFS
+const ACHIEVEMENT_ORDER := GameCatalog.ACHIEVEMENT_ORDER
+
+const ACHIEVEMENT_CREDIT_BONUS_PER: float = 0.03  # +3% Cr por cada logro desbloqueado
+const ACHIEVEMENT_SPEED_BONUS_PER: float = 0.015  # +1.5% velocidad por cada logro desbloqueado
 
 
 func _ready() -> void:
@@ -150,6 +158,8 @@ func reset_state() -> void:
 	placed_pieces_current = 0
 	current_painting_id = ""
 	solved_paintings.clear()
+	unlocked_achievements.clear()
+	total_pieces_connected = 0
 	selected_vows.clear()
 	active_puzzle_vows.clear()
 	_reset_cps_buckets()
@@ -157,6 +167,7 @@ func reset_state() -> void:
 	completed_research.clear()
 	active_research_id = ""
 	active_research_elapsed = 0.0
+	_reset_cps_buckets()
 
 	has_conquered_1000 = false
 	reincarnation_count = 0
@@ -246,6 +257,7 @@ func buy_next_tier_unlock() -> bool:
 	credits_changed.emit(credits)
 	tier_unlocked.emit(unlocked_tier_max)
 	tier_changed.emit(current_tier_index)
+	check_achievements()
 	return true
 
 
@@ -255,9 +267,8 @@ func get_upgrade_level(id: String) -> int:
 	return int(upgrade_levels.get(id, 0))
 
 
-func get_upgrade_cost(id: String) -> BigNumber:
+func get_upgrade_cost_at_level(id: String, lvl: int) -> BigNumber:
 	var def: Dictionary = UPGRADE_DEFS[id]
-	var lvl: int = get_upgrade_level(id)
 	var base: BigNumber = BigNumber.from_float(float(def["base_cost"]))
 	var growth: BigNumber = BigNumber.from_float(float(def["growth"])).pow_int(lvl)
 	var cost: BigNumber = base.mul(growth)
@@ -265,6 +276,61 @@ func get_upgrade_cost(id: String) -> BigNumber:
 		var discount: float = pow(0.85, float(get_skill_level(GameCatalog.SkillId.HALL_ARCHITECTURE)))
 		cost = cost.mul_float(discount)
 	return cost.floor_bn()
+
+
+func get_upgrade_cost(id: String) -> BigNumber:
+	return get_upgrade_cost_at_level(id, get_upgrade_level(id))
+
+
+## Calcula el costo total de comprar `qty` niveles seguidos de `id` usando la serie geométrica
+## (igual que Cookie Clicker al cambiar el selector Buy 1 / 10 / 100).
+func get_bulk_upgrade_cost(id: String, qty: int) -> BigNumber:
+	if not UPGRADE_DEFS.has(id) or qty <= 0:
+		return BigNumber.zero()
+	var def: Dictionary = UPGRADE_DEFS[id]
+	var lvl: int = get_upgrade_level(id)
+	var max_lvl: int = int(def.get("max_level", 0))
+	var eff_qty: int = qty
+	if max_lvl > 0:
+		eff_qty = mini(qty, maxi(max_lvl - lvl, 0))
+	if eff_qty <= 0:
+		return BigNumber.zero()
+	if eff_qty == 1:
+		return get_upgrade_cost_at_level(id, lvl)
+
+	var first_cost: BigNumber = get_upgrade_cost_at_level(id, lvl)
+	var r: float = float(def["growth"])
+	if absf(r - 1.0) < 0.0001:
+		return first_cost.mul_float(float(eff_qty)).floor_bn()
+	# Serie geométrica: first * (r^n - 1) / (r - 1)
+	var rn: BigNumber = BigNumber.from_float(r).pow_int(eff_qty)
+	var numer: BigNumber = rn.sub(BigNumber.from_float(1.0))
+	return first_cost.mul(numer).div_float(r - 1.0).floor_bn()
+
+
+## Devuelve cuántos niveles de `id` podés pagar ahora mismo con `credits` (hasta `cap`).
+func get_max_affordable_count(id: String, cap: int = 1000) -> int:
+	if not UPGRADE_DEFS.has(id) or not is_upgrade_visible(id) or is_upgrade_maxed(id):
+		return 0
+	var def: Dictionary = UPGRADE_DEFS[id]
+	var lvl: int = get_upgrade_level(id)
+	var max_lvl: int = int(def.get("max_level", 0))
+	var limit: int = cap
+	if max_lvl > 0:
+		limit = mini(limit, maxi(max_lvl - lvl, 0))
+	if limit <= 0 or not credits.gte(get_upgrade_cost_at_level(id, lvl)):
+		return 0
+
+	# Búsqueda binaria sobre la serie geométrica para que "Buy Max" sea O(log N) incluso en 1e20+.
+	var lo: int = 1
+	var hi: int = limit
+	while lo < hi:
+		var mid: int = (lo + hi + 1) / 2
+		if credits.gte(get_bulk_upgrade_cost(id, mid)):
+			lo = mid
+		else:
+			hi = mid - 1
+	return lo
 
 
 func is_upgrade_visible(id: String) -> bool:
@@ -276,8 +342,8 @@ func is_upgrade_visible(id: String) -> bool:
 
 func is_upgrade_maxed(id: String) -> bool:
 	var def: Dictionary = UPGRADE_DEFS[id]
-	var max_lvl: int = int(def.get("max_level", 999))
-	return get_upgrade_level(id) >= max_lvl
+	var max_lvl: int = int(def.get("max_level", 0))
+	return max_lvl > 0 and get_upgrade_level(id) >= max_lvl
 
 
 func can_afford(id: String) -> bool:
@@ -287,21 +353,38 @@ func can_afford(id: String) -> bool:
 
 
 func buy_upgrade(id: String) -> bool:
-	if not UPGRADE_DEFS.has(id) or not can_afford(id):
-		return false
-	var cost: BigNumber = get_upgrade_cost(id)
+	return buy_upgrade_bulk(id, 1) > 0
+
+
+## Compra `qty` niveles de `id` de golpe (si `qty <= 0`, compra el máximo asequible).
+## Devuelve cuántos niveles se compraron realmente.
+func buy_upgrade_bulk(id: String, qty: int) -> int:
+	if not UPGRADE_DEFS.has(id) or not is_upgrade_visible(id) or is_upgrade_maxed(id):
+		return 0
+	var buy_n: int = get_max_affordable_count(id) if qty <= 0 else qty
+	var def: Dictionary = UPGRADE_DEFS[id]
+	var max_lvl: int = int(def.get("max_level", 0))
+	if max_lvl > 0:
+		buy_n = mini(buy_n, maxi(max_lvl - get_upgrade_level(id), 0))
+	if buy_n <= 0:
+		return 0
+
+	var cost: BigNumber = get_bulk_upgrade_cost(id, buy_n)
+	if not credits.gte(cost):
+		return 0
 	credits = credits.sub(cost)
 	if credits.lt(BigNumber.zero()):
 		credits = BigNumber.zero()
-	upgrade_levels[id] = get_upgrade_level(id) + 1
+	upgrade_levels[id] = get_upgrade_level(id) + buy_n
 	credits_changed.emit(credits)
 	upgrade_purchased.emit(id, upgrade_levels[id])
 	if id == GameCatalog.UpgradeId.HALL_TABLE or id == GameCatalog.UpgradeId.GUILD_PATRONAGE or id == GameCatalog.UpgradeId.GRAND_CHAPTERS:
 		void_tables_changed.emit()
-	return true
+	check_achievements()
+	return buy_n
 
 
-# --- CONICET ---
+# --- Mejoras instantáneas de hitos (estilo Cookie Clicker, sin barra de espera) ---
 
 func has_research(id: String) -> bool:
 	return completed_research.has(id)
@@ -317,26 +400,37 @@ func is_research_unlocked(id: String) -> bool:
 	return true
 
 
+func get_research_cost(id: String) -> BigNumber:
+	var def: Dictionary = RESEARCH_DEFS.get(id, {})
+	if def.is_empty():
+		return BigNumber.zero()
+	var discount: float = pow(0.85, float(get_skill_level(GameCatalog.SkillId.SCHOLARLY_FOCUS)))
+	return BigNumber.from_float(float(def["cost"]) * discount).floor_bn()
+
+
 func can_start_research(id: String) -> bool:
-	if not active_research_id.is_empty():
-		return false
 	if has_research(id) or not is_research_unlocked(id):
 		return false
-	var cost := BigNumber.from_float(float(RESEARCH_DEFS[id]["cost"]))
-	return credits.gte(cost)
+	return credits.gte(get_research_cost(id))
 
 
+## Compra y aplica al instante la mejora de hito `id` (sin espera de reloj).
 func start_research(id: String) -> bool:
 	if not can_start_research(id):
 		return false
-	var cost := BigNumber.from_float(float(RESEARCH_DEFS[id]["cost"]))
+	var cost: BigNumber = get_research_cost(id)
 	credits = credits.sub(cost)
 	if credits.lt(BigNumber.zero()):
 		credits = BigNumber.zero()
-	active_research_id = id
+	completed_research[id] = true
+	active_research_id = ""
 	active_research_elapsed = 0.0
 	credits_changed.emit(credits)
 	research_started.emit(id)
+	research_completed.emit(id)
+	if id == GameCatalog.ResearchId.TABLE_EXT_1 or id == GameCatalog.ResearchId.TABLE_EXT_2:
+		table_size_changed.emit(get_table_size_tier())
+	check_achievements()
 	return true
 
 
@@ -467,6 +561,7 @@ func perform_reincarnation() -> int:
 	completed_research.clear()
 	active_research_id = ""
 	active_research_elapsed = 0.0
+	_reset_cps_buckets()
 
 	for id in UPGRADE_DEFS.keys():
 		upgrade_levels[id] = 0
@@ -488,6 +583,7 @@ func perform_reincarnation() -> int:
 	void_tables_changed.emit()
 	credits_changed.emit(credits)
 	tier_changed.emit(0)
+	check_achievements()
 	return gained
 
 
@@ -612,13 +708,78 @@ func get_gallery_credit_multiplier() -> float:
 	return 1.0 + per_painting * float(solved_paintings.size())
 
 
+func get_achievement_count() -> int:
+	return unlocked_achievements.size()
+
+
+func is_achievement_unlocked(ach_id: String) -> bool:
+	return unlocked_achievements.has(ach_id)
+
+
+func get_achievement_credit_multiplier() -> float:
+	return 1.0 + ACHIEVEMENT_CREDIT_BONUS_PER * float(unlocked_achievements.size())
+
+
+func get_achievement_speed_multiplier() -> float:
+	return 1.0 + ACHIEVEMENT_SPEED_BONUS_PER * float(unlocked_achievements.size())
+
+
+func _unlock_achievement(ach_id: String) -> void:
+	if unlocked_achievements.has(ach_id) or not ACHIEVEMENT_DEFS.has(ach_id):
+		return
+	unlocked_achievements[ach_id] = true
+	achievement_unlocked.emit(ach_id)
+
+
+## Evalúa todos los logros y desbloquea los nuevos (se llama en hitos sin costo por frame).
+func check_achievements() -> void:
+	if total_pieces_connected >= 1:
+		_unlock_achievement(GameCatalog.AchievementId.FIRST_CLICK)
+	if total_pieces_connected >= 100:
+		_unlock_achievement(GameCatalog.AchievementId.PIECES_100)
+	if total_pieces_connected >= 1000:
+		_unlock_achievement(GameCatalog.AchievementId.PIECES_1000)
+	if puzzles_solved >= 1:
+		_unlock_achievement(GameCatalog.AchievementId.FIRST_PUZZLE)
+	if puzzles_solved >= 5:
+		_unlock_achievement(GameCatalog.AchievementId.PUZZLES_5)
+	if puzzles_solved >= 20:
+		_unlock_achievement(GameCatalog.AchievementId.PUZZLES_20)
+	var hands: int = get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR)
+	if hands >= 1:
+		_unlock_achievement(GameCatalog.AchievementId.FIRST_HELPER)
+	if hands >= 10:
+		_unlock_achievement(GameCatalog.AchievementId.HANDS_10)
+	if hands >= 50:
+		_unlock_achievement(GameCatalog.AchievementId.HANDS_50)
+	if is_teleport_mode_active():
+		_unlock_achievement(GameCatalog.AchievementId.BLINK_ONLINE)
+	if completed_research.size() >= 1:
+		_unlock_achievement(GameCatalog.AchievementId.FIRST_UPGRADE)
+	if completed_research.size() >= RESEARCH_ORDER.size():
+		_unlock_achievement(GameCatalog.AchievementId.ALL_UPGRADES)
+	if get_masterpiece_seal_count() >= 1:
+		_unlock_achievement(GameCatalog.AchievementId.FIRST_CHALLENGE)
+	if lifetime_credits.gte(BigNumber.from_parts(1.0, 6)):
+		_unlock_achievement(GameCatalog.AchievementId.CREDITS_1M)
+	if reincarnation_count >= 1:
+		_unlock_achievement(GameCatalog.AchievementId.FIRST_ASCEND)
+	if reincarnation_count >= 3:
+		_unlock_achievement(GameCatalog.AchievementId.ASCEND_3)
+	if get_upgrade_level(GameCatalog.UpgradeId.HALL_TABLE) >= 5:
+		_unlock_achievement(GameCatalog.AchievementId.HALL_OWNER)
+	if unlocked_tier_max >= TIERS.size() - 1:
+		_unlock_achievement(GameCatalog.AchievementId.COSMIC_OPUS)
+
+
 func get_piece_credit_value() -> BigNumber:
 	var tier: Dictionary = get_tier(active_tier_index)
 	var base_val: float = 5.0 * float(tier["reward_mult"])
 	var appraisal_mult: BigNumber = BigNumber.from_float(1.45).pow_int(get_upgrade_level(GameCatalog.UpgradeId.ART_APPRAISAL))
 	var gallery_mult: float = get_gallery_credit_multiplier()
 	var prestige_mult: float = 1.0 + 0.50 * float(reincarnation_count)
-	return BigNumber.from_float(base_val * gallery_mult * prestige_mult).mul(appraisal_mult).floor_bn()
+	var ach_mult: float = get_achievement_credit_multiplier()
+	return BigNumber.from_float(base_val * gallery_mult * prestige_mult * ach_mult).mul(appraisal_mult).floor_bn()
 
 
 func get_completion_bonus() -> BigNumber:
@@ -652,6 +813,11 @@ func get_agent_speed_multiplier() -> float:
 	var spd: float = pow(1.22, float(get_upgrade_level(GameCatalog.UpgradeId.CURSOR_AGILITY)))
 	if has_research(GameCatalog.ResearchId.OVERCLOCKED_BLINK):
 		spd *= 1.5
+	# Las manos compradas por encima del tope visual de 24 siguen escalando velocidad real sin destruir el FPS.
+	var extra_hands: int = maxi(get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR) - 24, 0)
+	if extra_hands > 0:
+		spd *= (1.0 + 0.04 * float(extra_hands))
+	spd *= get_achievement_speed_multiplier()
 	return spd
 
 
@@ -661,11 +827,18 @@ func get_sorter_speed_multiplier() -> float:
 		mult *= 1.25
 	if has_research(GameCatalog.ResearchId.PRECISION_SORTING):
 		mult *= 1.25
+	# Los sorters comprados por encima del tope visual de 12 escalan velocidad virtualmente.
+	var extra_sorters: int = maxi(get_upgrade_level(GameCatalog.UpgradeId.COLOR_SORTER) - 12, 0)
+	if extra_sorters > 0:
+		mult *= (1.0 + 0.08 * float(extra_sorters))
 	return mult
 
 
 func get_flipper_batch_size() -> int:
-	return 3 if has_research(GameCatalog.ResearchId.BATCH_FLIPPING) else 1
+	var base_batch: int = 3 if has_research(GameCatalog.ResearchId.BATCH_FLIPPING) else 1
+	# Cada 4 Saltadores extra por encima del tope visual de 12 suma +1 pieza al lote de volteo.
+	var extra_flippers: int = maxi(get_upgrade_level(GameCatalog.UpgradeId.PIECE_FLIPPER) - 12, 0)
+	return base_batch + (extra_flippers / 4)
 
 
 func get_island_merge_bonus_rate() -> float:
@@ -760,6 +933,18 @@ func add_credits(amount: BigNumber, from_automation: bool = false) -> void:
 				shop_unlocked_changed.emit(true)
 				break
 	credits_changed.emit(credits)
+	if lifetime_credits.gte(BigNumber.from_parts(1.0, 6)) and not unlocked_achievements.has(GameCatalog.AchievementId.CREDITS_1M):
+		check_achievements()
+
+
+func record_piece_connection(count: int = 1) -> void:
+	total_pieces_connected += maxi(count, 1)
+	if (
+		(total_pieces_connected >= 1 and not unlocked_achievements.has(GameCatalog.AchievementId.FIRST_CLICK))
+		or (total_pieces_connected >= 100 and not unlocked_achievements.has(GameCatalog.AchievementId.PIECES_100))
+		or (total_pieces_connected >= 1000 and not unlocked_achievements.has(GameCatalog.AchievementId.PIECES_1000))
+	):
+		check_achievements()
 
 
 func set_time_scale(scale_val: float) -> void:
@@ -841,6 +1026,7 @@ func mark_puzzle_completed() -> BigNumber:
 	var bonus: BigNumber = get_completion_bonus()
 	add_credits(bonus)
 	puzzle_completed.emit(active_tier_index, bonus)
+	check_achievements()
 	return bonus
 
 
