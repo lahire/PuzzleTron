@@ -80,16 +80,7 @@ func _build_card() -> void:
 	_card.custom_minimum_size = Vector2(340.0, 0.0)
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.045, 0.072, 0.088, 0.95)
-	sb.border_color = Color(0.86, 0.70, 0.30, 0.94)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.content_margin_left = 14
-	sb.content_margin_right = 14
-	sb.content_margin_top = 12
-	sb.content_margin_bottom = 12
-	_card.add_theme_stylebox_override("panel", sb)
+	_card.add_theme_stylebox_override("panel", UiTheme.make_panel_style("panel_wood_frame.png", 12.0, 14.0))
 	add_child(_card)
 
 	var vbox := VBoxContainer.new()

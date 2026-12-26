@@ -35,6 +35,31 @@ var _btn_fast: Button
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _ach_toast_box: VBoxContainer
+var _ticker_lbl: Label
+var _ticker_timer: float = 0.0
+var _ticker_idx: int = 0
+var _portal_flash: ColorRect
+
+const TICKER_INTERVAL_SEC: float = 11.0
+const TICKER_LINES_EARLY: Array[String] = [
+	"You dump 50 cardboard pieces onto the felt. Half of them are upside down.",
+	"You swear you just saw that sky piece a second ago.",
+	"Corner pieces first. Civilization has rules.",
+	"The empty box base makes a surprisingly decent sorting tray.",
+]
+const TICKER_LINES_MID: Array[String] = [
+	"Your helpers are starting to argue over corner pieces...",
+	"Mano Fantasma #4 has discovered the joy of sorting by vibes.",
+	"Wikimedia Commons just sent you a thank-you card.",
+	"Your dining table is permanently repurposed for fine art.",
+	"Blink mode engaged. Walking across felt is so last century.",
+]
+const TICKER_LINES_COSMIC: Array[String] = [
+	"The void beneath the table hums with interlocking cardboard tabs.",
+	"Scientists confirm: everything is a jigsaw puzzle if you zoom out far enough.",
+	"Parallel tables in the Puzzleverse report record-breaking snap velocity.",
+	"1e20 pieces later, someone finally found the last edge piece.",
+]
 
 var _ref_overlay: PanelContainer
 var _ref_header: Control
@@ -69,9 +94,11 @@ func _ready() -> void:
 	add_child(_popup_layer)
 
 	_build_top_credits_bar()
+	_build_flavor_ticker()
 	_build_bottom_dock()
 	_build_completion_toast()
 	_build_achievement_toast_stack()
+	_build_portal_flash()
 	_build_reference_overlay()
 
 	tutorial_overlay = TutorialOverlay.new()
@@ -97,6 +124,8 @@ func _ready() -> void:
 	GameState.reincarnated.connect(func(_c, _e):
 		_refresh_counters()
 		_refresh_automation_buttons()
+		trigger_portal_flash()
+		set_ticker_message("You stepped into the Puzzleverse! Everything feels sharper...")
 	)
 	GameState.painting_info_changed.connect(_on_painting_info_changed)
 	GameState.puzzle_completed.connect(_on_puzzle_completed)
@@ -119,6 +148,11 @@ func _process(delta: float) -> void:
 	if _cps_refresh_accum >= 0.25:
 		_cps_refresh_accum = 0.0
 		_refresh_cps_label()
+	if _ticker_lbl != null:
+		_ticker_timer += delta
+		if _ticker_timer >= TICKER_INTERVAL_SEC:
+			_ticker_timer = 0.0
+			_cycle_flavor_ticker()
 
 
 func set_camera(cam: Camera3D) -> void:
@@ -192,16 +226,12 @@ func _build_top_credits_bar() -> void:
 	add_child(center)
 
 	var panel := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.042, 0.064, 0.076, 0.94)
-	sb.border_color = Color(0.86, 0.70, 0.30, 0.92)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(6)
-	sb.content_margin_left = 18
-	sb.content_margin_right = 14
-	sb.content_margin_top = 6
-	sb.content_margin_bottom = 6
-	panel.add_theme_stylebox_override("panel", sb)
+	var top_style: StyleBox = UiTheme.make_panel_style("panel_wood_frame.png", 10.0, 8.0)
+	top_style.content_margin_left = 18.0
+	top_style.content_margin_right = 14.0
+	top_style.content_margin_top = 6.0
+	top_style.content_margin_bottom = 6.0
+	panel.add_theme_stylebox_override("panel", top_style)
 	center.add_child(panel)
 
 	var hb := HBoxContainer.new()
@@ -373,8 +403,8 @@ func _build_completion_toast() -> void:
 	_toast_panel.anchor_bottom = 0.0
 	_toast_panel.offset_left = -260.0
 	_toast_panel.offset_right = 260.0
-	_toast_panel.offset_top = 72.0
-	_toast_panel.offset_bottom = 128.0
+	_toast_panel.offset_top = 92.0
+	_toast_panel.offset_bottom = 148.0
 	_toast_panel.visible = false
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
@@ -420,21 +450,21 @@ func _on_achievement_unlocked(ach_id: String) -> void:
 	var card := PanelContainer.new()
 	# Dejamos pasar los clics por el fondo de la tarjeta para no tapar la mesa 3D; solo el botón `×` captura clics.
 	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.055, 0.082, 0.095, 0.96)
-	sb.border_color = Color(0.96, 0.80, 0.34, 0.95)
-	sb.set_border_width_all(2)
-	sb.set_corner_radius_all(5)
-	sb.content_margin_left = 12
-	sb.content_margin_right = 10
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	card.add_theme_stylebox_override("panel", sb)
+	card.add_theme_stylebox_override("panel", UiTheme.make_panel_style("card_gold_bg.png", 8.0, 10.0))
 
 	var hb := HBoxContainer.new()
 	hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hb.add_theme_constant_override("separation", 8)
 	card.add_child(hb)
+
+	var trophy_icon := TextureRect.new()
+	trophy_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	trophy_icon.texture = UiTheme.get_texture("icon_trophy.png")
+	trophy_icon.visible = trophy_icon.texture != null
+	trophy_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	trophy_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	trophy_icon.custom_minimum_size = Vector2(32, 32)
+	hb.add_child(trophy_icon)
 
 	var vb := VBoxContainer.new()
 	vb.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -468,6 +498,7 @@ func _on_achievement_unlocked(ach_id: String) -> void:
 	hb.add_child(close_btn)
 
 	_ach_toast_box.add_child(card)
+	set_ticker_message("★ Achievement unlocked: %s!" % str(def["title"]))
 	# RED FLAG de Godot: `queue_free()` NO saca el hijo del árbol hasta el final del frame,
 	# así que hay que hacer `remove_child()` antes o `get_child_count()` quedaría en loop infinito.
 	while _ach_toast_box.get_child_count() > 3:
@@ -482,6 +513,85 @@ func _on_achievement_unlocked(ach_id: String) -> void:
 	tw.tween_interval(4.5)
 	tw.tween_property(card, "modulate:a", 0.0, 0.45)
 	tw.tween_callback(card.queue_free)
+
+
+## Construye una franja fina de 1 línea debajo de los créditos (estilo Cookie Clicker / Paperclips)
+## que rota frases de ambiente según tu progreso sin tapar la mesa.
+func _build_flavor_ticker() -> void:
+	var center := CenterContainer.new()
+	center.anchor_left = 0.0
+	center.anchor_right = 1.0
+	center.anchor_top = 0.0
+	center.anchor_bottom = 0.0
+	center.offset_top = 64.0
+	center.offset_bottom = 86.0
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.035, 0.052, 0.062, 0.78)
+	sb.border_color = Color(0.42, 0.36, 0.22, 0.55)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.content_margin_left = 12
+	sb.content_margin_right = 12
+	sb.content_margin_top = 2
+	sb.content_margin_bottom = 2
+	pill.add_theme_stylebox_override("panel", sb)
+	center.add_child(pill)
+
+	_ticker_lbl = Label.new()
+	_ticker_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ticker_lbl.text = TICKER_LINES_EARLY[0]
+	_ticker_lbl.add_theme_font_size_override("font_size", 11)
+	_ticker_lbl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.80, 0.92))
+	pill.add_child(_ticker_lbl)
+
+
+func set_ticker_message(msg: String) -> void:
+	if _ticker_lbl == null:
+		return
+	_ticker_timer = 0.0
+	_ticker_lbl.text = msg
+
+
+func _cycle_flavor_ticker() -> void:
+	if _ticker_lbl == null:
+		return
+	var pool: Array[String] = TICKER_LINES_EARLY
+	if GameState.is_void_era_unlocked():
+		pool = TICKER_LINES_COSMIC
+	elif GameState.get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR) > 0 or GameState.puzzles_solved > 0:
+		pool = TICKER_LINES_MID
+	_ticker_idx = (_ticker_idx + 1) % pool.size()
+	_ticker_lbl.text = pool[_ticker_idx]
+
+
+## Crea una capa de destello violeta/dorado de pantalla completa para la transición al entrar al Puzzleverse.
+func _build_portal_flash() -> void:
+	_portal_flash = ColorRect.new()
+	_portal_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_portal_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_portal_flash.color = Color(0.72, 0.44, 0.98, 0.0)
+	_portal_flash.visible = false
+	_portal_flash.z_index = 40
+	add_child(_portal_flash)
+
+
+## Dispara un destello de portal breve y suave al Ascender (acompañado del rumble en TableCamera).
+func trigger_portal_flash() -> void:
+	if _portal_flash == null:
+		return
+	_portal_flash.visible = true
+	_portal_flash.color = Color(0.76, 0.48, 0.98, 0.58)
+	var tw := _portal_flash.create_tween()
+	tw.tween_property(_portal_flash, "color:a", 0.0, 0.65).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func():
+		if is_instance_valid(_portal_flash):
+			_portal_flash.visible = false
+	)
 
 
 ## Construye el visor flotante y arrastrable con la imagen completa de referencia (se abre al hacer doble clic en la tapa de la caja).

@@ -191,6 +191,7 @@ func _on_reincarnated(_new_count: int, _epiphany_gained: int) -> void:
 	agent_manager.sync_agents()
 	hall_manager.sync_hall_tables()
 	table_camera.reset_view()
+	table_camera.trigger_rumble(0.45, 0.45)
 	_start_next_painting()
 
 

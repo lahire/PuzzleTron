@@ -110,6 +110,8 @@ const ACHIEVEMENT_ORDER := GameCatalog.ACHIEVEMENT_ORDER
 
 const ACHIEVEMENT_CREDIT_BONUS_PER: float = 0.03  # +3% Cr por cada logro desbloqueado
 const ACHIEVEMENT_SPEED_BONUS_PER: float = 0.015  # +1.5% velocidad por cada logro desbloqueado
+const HAND_MILESTONES: Array[int] = [25, 50, 100]
+const COLLECTION_MILESTONES: Array[int] = [10, 25, 50, 100, 153]
 
 
 func _ready() -> void:
@@ -702,10 +704,39 @@ func get_face_down_ratio() -> float:
 		_: return 0.0 #quizas podria cambiar esto para que AL menos haya algo
 
 
+## Devuelve cuántos hitos discretos de Mano Fantasma (25 / 50 / 100) se alcanzaron y su multiplicador (2x / 4x / 8x).
+func get_hand_milestone_multiplier() -> float:
+	var hands: int = get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR)
+	var mult: float = 1.0
+	for m in HAND_MILESTONES:
+		if hands >= m:
+			mult *= 2.0
+	return mult
+
+
+## Devuelve el próximo hito de Mano Fantasma (25, 50 o 100), o 0 si ya completó todos.
+func get_next_hand_milestone() -> int:
+	var hands: int = get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR)
+	for m in HAND_MILESTONES:
+		if hands < m:
+			return m
+	return 0
+
+
+## Devuelve el multiplicador extra por hitos de colección en la Galería (10 / 25 / 50 / 100 / 153 cuadros).
+func get_gallery_collection_bonus_multiplier() -> float:
+	var solved: int = solved_paintings.size()
+	var reached: int = 0
+	for m in COLLECTION_MILESTONES:
+		if solved >= m:
+			reached += 1
+	return 1.0 + 0.25 * float(reached)
+
+
 func get_gallery_credit_multiplier() -> float:
-	# Bonus credits por resolver cosas
+	# Bonus credits por resolver cuadros + hitos de colección
 	var per_painting: float = 0.02 + 0.10 * float(get_skill_level(GameCatalog.SkillId.GALLERY_MASTERY))
-	return 1.0 + per_painting * float(solved_paintings.size())
+	return (1.0 + per_painting * float(solved_paintings.size())) * get_gallery_collection_bonus_multiplier()
 
 
 func get_achievement_count() -> int:
@@ -779,7 +810,8 @@ func get_piece_credit_value() -> BigNumber:
 	var gallery_mult: float = get_gallery_credit_multiplier()
 	var prestige_mult: float = 1.0 + 0.50 * float(reincarnation_count)
 	var ach_mult: float = get_achievement_credit_multiplier()
-	return BigNumber.from_float(base_val * gallery_mult * prestige_mult * ach_mult).mul(appraisal_mult).floor_bn()
+	var hand_ms_mult: float = get_hand_milestone_multiplier()
+	return BigNumber.from_float(base_val * gallery_mult * prestige_mult * ach_mult * hand_ms_mult).mul(appraisal_mult).floor_bn()
 
 
 func get_completion_bonus() -> BigNumber:

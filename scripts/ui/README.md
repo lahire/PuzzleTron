@@ -6,10 +6,11 @@ Contiene toda la interfaz 2D superpuesta sobre el tablero 3D (`CanvasLayer`), co
 
 | Archivo | Rol principal |
 | :--- | :--- |
-| [`hud.gd`](hud.gd) | `HUD`: barra superior de créditos, tasa `Cr/s`, progreso `%`, estrellas de prestigio `★` y botón de Galería; dock inferior (título, selector de tier, pausa/1x/2x, controles de automatización); referencia flotante arrastrable, popups `+Cr` y pila de notificaciones de logros (`_ach_toast_box`). |
-| [`shop_sidebar.gd`](shop_sidebar.gd) | `ShopSidebar`: panel lateral colapsable de `360px` con 5 pestañas progresivas: **Shop** (próximo tamaño / botón `ENTER THE PUZZLEVERSE! →`, bandeja de mejoras instantáneas, barra `Buy 1/10/100/Max`, ayudantes y teaser `???`), **Research** (Challenges + mejoras instantáneas), **Ascend** (prestigio `★` y perks permanentes), **Trophies** (18 logros + buff pasivo global) y **Style** (temas de mesa, paletas y guardado). |
-| [`gallery_modal.gd`](gallery_modal.gd) | `GalleryModal`: ventana modal con la colección permanente de pinturas; muestra obras desbloqueadas con sus estrellas de desafío y emite `replay_painting_requested` para rejugarlas en modo manual. |
+| [`hud.gd`](hud.gd) | `HUD`: barra superior de créditos, tasa `Cr/s`, progreso `%`, estrellas de prestigio `★`, botón de Galería, franja ambiental de 1 línea (*flavor ticker*), dock inferior, visor de referencia arrastrable, popups `+Cr`, destello de portal al Ascender y pila de toasts de logros. |
+| [`shop_sidebar.gd`](shop_sidebar.gd) | `ShopSidebar`: panel lateral colapsable de `360px` con 5 pestañas progresivas con pips de disponibilidad (`●`): **Shop** (próximo tamaño / `ENTER THE PUZZLEVERSE! →`, bandeja de mejoras instantáneas, `Buy 1/10/100/Max`, ETA de tiempo, hitos 25/50/100, íconos 64×64 y teaser `???`), **Research**, **Ascend** (ritual *Hold-to-Ascend* de 1s + perks), **Trophies** y **Style**. |
+| [`gallery_modal.gd`](gallery_modal.gd) | `GalleryModal`: ventana modal con la colección permanente de pinturas, barra de hitos de colección (`10 · 25 · 50 · 100 · 153`) con bonos `+25%`, estrellas de desafío y `replay_painting_requested` en modo manual. |
 | [`tutorial_overlay.gd`](tutorial_overlay.gd) | `TutorialOverlay`: tarjetas interactivas paso a paso para el primer puzzle (arrastrar, rotar con `R`/`Q`/`E`, voltear 3 piezas con progreso `0/3`, caja/bandeja y cierre al abrir la tienda), persistidas en `GameState.tutorial_completed`. |
+| [`ui_theme.gd`](ui_theme.gd) | `UiTheme`: carga y cachea los PNG editables de [`assets/ui/`](../../assets/ui/README.md) para construir `StyleBoxTexture` 9-slice, divisores de madera e íconos 64×64 con fallback seguro a `StyleBoxFlat`. |
 
 ## Decisiones de diseño ("¿Por qué así y no de la forma obvia?")
 
