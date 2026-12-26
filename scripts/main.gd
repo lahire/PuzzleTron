@@ -15,6 +15,7 @@ const AUTO_ADVANCE_DELAY_SEC: float = 1.0
 @onready var gallery_modal: GalleryModal = $CanvasLayer/GalleryModal
 
 var _auto_advance_pending: bool = false
+var void_fog: VoidFog
 
 
 ## Inicializa las dependencias en orden, conecta las señales de `GameState`/UI y sincroniza el mundo antes de lanzar el primer cuadro.
@@ -29,6 +30,10 @@ func _ready() -> void:
 	gallery_modal.set_library(painting_library)
 	agent_manager.setup(puzzle_board)
 	hall_manager.setup(painting_library, table_camera)
+
+	void_fog = VoidFog.new()
+	void_fog.name = "VoidFog"
+	add_child(void_fog)
 
 	# Conectamos las señales entre sistemas y UI; cada módulo dispara eventos sin conocer al resto.
 	puzzle_board.connection_made_at.connect(_on_connection_made)
@@ -80,6 +85,8 @@ func _ready() -> void:
 		GameState.get_upgrade_level("sorting_plate"))
 	agent_manager.sync_agents()
 	hall_manager.sync_hall_tables()
+	if void_fog != null:
+		void_fog.refresh_fog_state()
 	shop_sidebar.refresh_all()
 	if hud.tutorial_overlay != null:
 		hud.tutorial_overlay.sync_with_game_state()
@@ -204,6 +211,8 @@ func _on_reset_save_requested() -> void:
 	puzzle_board.sync_sorting_plates(0)
 	agent_manager.sync_agents()
 	hall_manager.sync_hall_tables()
+	if void_fog != null:
+		void_fog.refresh_fog_state()
 	shop_sidebar.refresh_all()
 	hud._refresh_counters()
 	hud._refresh_automation_buttons()

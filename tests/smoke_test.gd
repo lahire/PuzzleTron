@@ -343,7 +343,7 @@ func _test_box_bottom_and_plates(board: PuzzleBoard) -> void:
 
 	_assert(GameState.buy_next_tier_unlock(), "Se puede comprar la licencia del puzle Jóvenes 100 (600 Cr)")
 	_assert(GameState.unlocked_tier_max == 1 and GameState.current_tier_index == 1 and board.pieces.size() == 50, "Comprar Jóvenes 100 encola el nivel para el siguiente puzle sin interrumpir el tablero de 50 piezas")
-	_assert(hud._tier_lbl.text.begins_with("Next: Jóvenes 100"), "El HUD muestra claramente que el siguiente tamaño de puzle está en cola")
+	_assert(hud._tier_lbl.text.begins_with("Next: " + str(GameCatalog.TIERS[1]["name"])), "El HUD muestra claramente que el siguiente tamaño de puzle está en cola")
 	main_inst._start_next_painting()
 	_assert(board.pieces.size() == 100 and GameState.active_tier_index == 1, "El siguiente puzle inicia con el tamaño encolado Jóvenes 100 (100 piezas)")
 	_assert(board.puzzle_box_bottom.stored_pieces.is_empty(), "R3: Iniciar un nuevo puzle vacía las piezas guardadas en PuzzleBoxBottom")
@@ -936,6 +936,22 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	shop._on_ascend_button_down()
 	shop._process(1.05)
 	_assert(GameState.reincarnation_count == 1 and hud._portal_flash.visible, "Fase 3B (P5): Mantener 1s 'Hold to Ascend' ejecuta el Ascenso y dispara el destello de portal")
+
+	# 8. Fase 3C: Nombres cortos de tiers, manos 3D + Ascended Blink y niebla progresiva Void -> Warp + modo Cozy
+	_assert(GameCatalog.TIERS[0]["name"] == "Mini 50" and GameCatalog.TIERS[9]["name"] == "Universo 1e20", "Fase 3C: Los nombres de tiers usan la convención corta de retail (Mini 50 -> Universo 1e20)")
+	var fog: VoidFog = main_inst.get_node("VoidFog") as VoidFog
+	_assert(fog != null and fog.visible and absf(fog.get_warp_stage() - 0.25) < 0.001, "Fase 3C (P9): Tras 1 Ascenso la niebla del vacío aparece en fase Bruma (0.25)")
+	GameState.reincarnation_count = 6
+	fog.refresh_fog_state()
+	_assert(absf(fog.get_warp_stage() - 1.0) < 0.001, "Fase 3C (P9): Con 6+ Ascensos la niebla evoluciona a fase Warp (1.0)")
+	GameState.set_cozy_fog_enabled(true)
+	_assert(absf(float(fog._mat.get_shader_parameter("speed_scale")) - 0.25) < 0.001, "Fase 3C (P9): El modo Cozy reduce velocidad y opacidad de la niebla")
+	GameState.upgrade_levels[GameCatalog.UpgradeId.AUTO_CURSOR] = 1
+	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 4
+	agent_mgr.sync_agents()
+	var c0: AutoCursor = agent_mgr.cursors[0]
+	c0._process(0.05)
+	_assert(c0._is_ascended_visual and c0._ascended_aura.visible, "Fase 3C (P8): En modo Blink las manos 3D ascienden con aura psíquica")
 
 	main_inst.queue_free()
 	await get_tree().process_frame

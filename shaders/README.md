@@ -8,6 +8,7 @@ Alberga los shaders espaciales (`spatial`) escritos en el lenguaje de shading de
 | :--- | :--- |
 | [`jigsaw_piece.gdshader`](jigsaw_piece.gdshader) | Dibuja tanto el anverso de la pintura (`UV`) como el reverso de cartón kraft (`UV2` procedural), además del resaltado rojo pulsante (`highlight_facedown_global`), hover, tinte de bandeja y destello dorado al encastrar. |
 | [`felt_table.gdshader`](felt_table.gdshader) | Genera de forma procedural el paño de la mesa: degradado radial, textura tejida (`hash21` + ondas seno), marco doble de bronce (`outer_trim`, `inner_trim`) y borde oscuro de caoba (`min_edge < 0.015`). |
+| [`void_warp.gdshader`](void_warp.gdshader) | Niebla procedural suave bajo las mesas (`VoidFog`) con ruido fBm de 3 octavas y remolino lento controlado por `warp_stage` (`0..1`), `opacity_scale` y `speed_scale` (compatible con WebGL2 y modo *Cozy*). |
 
 ## Decisiones de diseño ("¿Por qué así y no de la forma obvia?")
 

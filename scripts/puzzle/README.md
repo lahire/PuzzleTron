@@ -15,6 +15,7 @@ Aquí vive toda la simulación física y espacial del rompecabezas en 3D: desde 
 | [`puzzle_box.gd`](puzzle_box.gd) / [`puzzle_box_bottom.gd`](puzzle_box_bottom.gd) | Tapa con el arte de referencia (y velo del desafío `blind_canvas`) + base de caja que hereda de `SortingPlate` como bandeja gratuita con margen interior para las pestañas. |
 | [`table_furniture.gd`](table_furniture.gd) | Mesas procedurales (`FeltTable`, patas, esquineros de bronce) con `build()` y `resize()` separados. |
 | [`hall_manager.gd`](hall_manager.gd) / [`hall_table.gd`](hall_table.gd) | `HallManager` y `HallTable`: administran hasta 8 mesas visibles alrededor de la mesa central e ingresos pasivos del multiverso. |
+| [`void_fog.gd`](void_fog.gd) | `VoidFog`: plano procedural debajo de las mesas que activa y evoluciona el shader `void_warp.gdshader` según `reincarnation_count` (vacío → bruma → nebulosa → *Warp* suave) y el modo *Cozy*. |
 
 ## Decisiones de diseño ("¿Por qué así y no de la forma obvia?")
 

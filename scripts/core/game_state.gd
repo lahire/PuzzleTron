@@ -90,6 +90,7 @@ var owned_table_themes: Dictionary = {GameCatalog.ThemeId.CULTIST_TEAL: true}
 var active_table_theme: String = GameCatalog.ThemeId.CULTIST_TEAL
 var owned_helper_palettes: Dictionary = {GameCatalog.PaletteId.SPECTRAL: true}
 var active_helper_palette: String = GameCatalog.PaletteId.SPECTRAL
+var cozy_fog_enabled: bool = false
 
 ## Re-exportamos las tablas del catálogo para mantener compatibilidad con toda la UI y los tests.
 const TIERS := GameCatalog.TIERS
@@ -183,6 +184,7 @@ func reset_state() -> void:
 	active_table_theme = GameCatalog.ThemeId.CULTIST_TEAL
 	owned_helper_palettes = {GameCatalog.PaletteId.SPECTRAL: true}
 	active_helper_palette = GameCatalog.PaletteId.SPECTRAL
+	cozy_fog_enabled = false
 
 	for id in UPGRADE_DEFS.keys():
 		upgrade_levels[id] = 0
@@ -609,6 +611,13 @@ func buy_or_equip_table_theme(theme_id: String) -> bool:
 	credits_changed.emit(credits)
 	cosmetic_changed.emit()
 	return true
+
+
+func set_cozy_fog_enabled(enabled: bool) -> void:
+	if cozy_fog_enabled == enabled:
+		return
+	cozy_fog_enabled = enabled
+	cosmetic_changed.emit()
 
 
 func buy_or_equip_helper_palette(palette_id: String) -> bool:

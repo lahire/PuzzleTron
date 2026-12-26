@@ -6,7 +6,7 @@ Esta carpeta modela la automatización visible sobre la mesa: manos fantasma que
 
 | Archivo | Rol principal |
 | :--- | :--- |
-| [`table_agent.gd`](table_agent.gd) | `TableAgent`: clase base 3D común (cono/octaedro, halo luminoso, movimiento XZ, paletas cosméticas y gestión segura de reservas `reserved_by`). |
+| [`table_agent.gd`](table_agent.gd) | `TableAgent`: clase base 3D común con siluetas diferenciadas por rol (mano enguantada, ojo flotante y paleta dorada), modo *Ascended Mind* (aura + haz psíquico en Blink), movimiento XZ, paletas cosméticas y gestión segura de reservas `reserved_by`. |
 | [`auto_cursor.gd`](auto_cursor.gd) | `AutoCursor`: mano fantasma con estrategias de *speed-puzzling* (`BORDER`, `ISLAND`, `SHAPE`), rotación automática, margen de error humano (*fumble*) y modo *Blink-Teleport*. |
 | [`color_sorter.gd`](color_sorter.gd) | `ColorSorter`: ojo fantasma que recoge piezas boca arriba sueltas y las lleva a su `SortingPlate` coincidente o pila de color. |
 | [`piece_flipper.gd`](piece_flipper.gd) | `PieceFlipper`: agente dedicado a buscar piezas boca abajo y voltearlas de a 1 o en lotes de 3 (`batch_flipping`). |

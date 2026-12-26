@@ -17,7 +17,7 @@ var _home_pos: Vector3 = Vector3.ZERO
 ## Inicializa el flipper en `start_pos`, guarda su posición base y arranca con un cooldown escalonado para que no salgan todos juntos.
 func setup_flipper(puzzle_board: PuzzleBoard, start_pos: Vector3) -> void:
 	_home_pos = start_pos
-	init_agent(puzzle_board, start_pos, BASE_COLOR, false)
+	init_agent(puzzle_board, start_pos, BASE_COLOR, false, VisualStyle.FLIPPER)
 	_timer = randf_range(0.1, 0.4)
 	_state = State.COOLDOWN
 

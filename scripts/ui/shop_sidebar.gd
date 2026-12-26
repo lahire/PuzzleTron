@@ -66,6 +66,7 @@ var _ach_cards: Dictionary = {}
 # Referencias de la pestaña Style
 var _theme_buttons: Dictionary = {}
 var _palette_buttons: Dictionary = {}
+var _cozy_fog_btn: Button
 var _save_status_lbl: Label
 var _reset_save_btn: Button
 
@@ -735,7 +736,29 @@ func _build_style_tab() -> Control:
 		hb.add_child(btn)
 		_palette_buttons[pid] = btn
 
-	list.add_child(HSeparator.new())
+	list.add_child(UiTheme.make_wood_divider())
+
+	var fog_card := _make_card_panel(Color(0.46, 0.36, 0.68))
+	list.add_child(fog_card)
+	var fhb := HBoxContainer.new()
+	fhb.add_theme_constant_override("separation", 8)
+	fog_card.add_child(fhb)
+	var flbl := Label.new()
+	flbl.text = "Void / Warp Fog"
+	flbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flbl.add_theme_font_size_override("font_size", 13)
+	flbl.add_theme_color_override("font_color", Color(0.92, 0.90, 0.96))
+	fhb.add_child(flbl)
+	_cozy_fog_btn = Button.new()
+	_cozy_fog_btn.custom_minimum_size = Vector2(142, 28)
+	_cozy_fog_btn.focus_mode = Control.FOCUS_NONE
+	_cozy_fog_btn.add_theme_font_size_override("font_size", 11)
+	_cozy_fog_btn.pressed.connect(func():
+		GameState.set_cozy_fog_enabled(not GameState.cozy_fog_enabled)
+	)
+	fhb.add_child(_cozy_fog_btn)
+
+	list.add_child(UiTheme.make_wood_divider())
 
 	var save_card := _make_card_panel(Color(0.36, 0.42, 0.46))
 	list.add_child(save_card)
@@ -1453,6 +1476,16 @@ func _refresh_style_tab() -> void:
 			btn.text = "Buy %s Cr" % cost.format(0)
 			btn.disabled = not aff
 			_style_buy_button(btn, Color(0.34, 0.26, 0.10) if aff else Color(0.09, 0.11, 0.13), Color(0.98, 0.94, 0.80) if aff else Color(0.48, 0.52, 0.54))
+
+	if _cozy_fog_btn != null:
+		var cozy: bool = GameState.cozy_fog_enabled
+		_cozy_fog_btn.text = "Cozy (Reduced)" if cozy else "Normal Fog"
+		_style_buy_button(
+			_cozy_fog_btn,
+			Color(0.16, 0.32, 0.28) if cozy else Color(0.22, 0.16, 0.34),
+			Color(0.94, 0.98, 0.94) if cozy else Color(0.92, 0.88, 1.0),
+			Color(0.42, 0.78, 0.66) if cozy else Color(0.58, 0.42, 0.84)
+		)
 
 	if _reset_save_btn != null and not _reset_save_confirm:
 		_reset_save_btn.text = "Reset Save"
