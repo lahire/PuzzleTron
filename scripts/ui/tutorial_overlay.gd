@@ -12,7 +12,9 @@ enum Step {
 	BOX_AND_TRAY = 3,
 	WAITING_FOR_SHOP = 4,
 	AUTOMATION_OPEN = 5,
-	DONE = 6,
+	WAITING_FOR_HELPER = 6,
+	PLAY_MODES = 7,
+	DONE = 8,
 }
 
 const STEP_COPY: Dictionary = {
@@ -28,18 +30,23 @@ const STEP_COPY: Dictionary = {
 	},
 	Step.FLIP_PIECE: {
 		"title": "Step 3/4 — Flip Face-Down Pieces",
-		"body": "Double-click 3 dark face-down pieces to flip them over. Hold Tab (or click 'Highlight Face-Down' below) to spot them.",
+		"body": "Double-click 3 dark face-down pieces to flip them over. Hold Tab (or click 'Highlight Back' below) to spot them.",
 		"next_label": "",
 	},
 	Step.BOX_AND_TRAY: {
 		"title": "Step 4/4 — Box Lid & Sorting Tray",
 		"body": "The empty box base below the cover is a sorting tray for loose pieces — not the puzzle board! Drop pieces there to organize them, or double-click the box cover to inspect the full painting.",
-		"next_label": "End",
+		"next_label": "Next",
 	},
 	Step.AUTOMATION_OPEN: {
 		"title": "The Path of Automation",
-		"body": "You've earned enough Credits to open the Shop. The path of automation is open to you. Good luck.",
-		"next_label": "Good luck!",
+		"body": "You've earned enough Credits to open the Shop! Hire your first helper (like a Mano Fantasma) to unlock Play Modes.",
+		"next_label": "Got it",
+	},
+	Step.PLAY_MODES: {
+		"title": "Play Modes — Control Your Helpers",
+		"body": "Use the Manual | Hybrid | Full Idle buttons in the bottom bar anytime:\n• Manual: Pause helpers and solve by hand.\n• Hybrid (Default): Helpers build the puzzle and leave glowing gold Keystones & Macro-Bags for you (10× bonus + 4× Golden Frenzy!).\n• Full Idle: Helpers finish everything automatically.",
+		"next_label": "End",
 	},
 }
 
@@ -47,6 +54,7 @@ const FLIPS_REQUIRED: int = 3
 
 var current_step: int = Step.DONE
 var _flips_done: int = 0
+var _play_mode_tried: bool = false
 
 var _card: PanelContainer
 var _title_lbl: Label
@@ -61,6 +69,8 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_build_card()
 	GameState.shop_unlocked_changed.connect(_on_shop_unlocked_changed)
+	GameState.upgrade_purchased.connect(_on_upgrade_purchased)
+	GameState.play_mode_changed.connect(_on_play_mode_changed)
 	sync_with_game_state()
 
 
@@ -146,12 +156,25 @@ func _style_btn(btn: Button, bg: Color, border: Color) -> void:
 ## Sincroniza el tutorial con `GameState.tutorial_completed` (útil al iniciar partida nueva o tras Reset Save).
 func sync_with_game_state() -> void:
 	_flips_done = 0
+	_play_mode_tried = false
 	if GameState.tutorial_completed:
 		_set_step(Step.DONE)
+	elif _has_any_helper():
+		_set_step(Step.PLAY_MODES)
 	elif GameState.shop_unlocked:
 		_set_step(Step.AUTOMATION_OPEN)
 	else:
 		_set_step(Step.DRAG_PIECE)
+
+
+## Devuelve true cuando el jugador ya compró al menos un asistente que habilita el selector de modos del dock.
+func _has_any_helper() -> bool:
+	return (
+		GameState.get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR)
+		+ GameState.get_upgrade_level(GameCatalog.UpgradeId.COLOR_SORTER)
+		+ GameState.get_upgrade_level(GameCatalog.UpgradeId.PIECE_FLIPPER)
+		+ GameState.get_upgrade_level(GameCatalog.UpgradeId.HALL_TABLE)
+	) > 0
 
 
 ## Avisa que el jugador arrastró una pieza en la mesa.
@@ -160,7 +183,7 @@ func notify_piece_dragged() -> void:
 		_set_step(Step.ROTATE_PIECE)
 
 
-## Avisa que el jugador rotó una pieza (tap, Q/E/R o ruedita).
+## Avisa que el jugador rotó una pieza (R, Q/E o ruedita).
 func notify_piece_rotated() -> void:
 	if current_step == Step.ROTATE_PIECE:
 		_set_step(Step.FLIP_PIECE)
@@ -187,18 +210,44 @@ func _on_shop_unlocked_changed(unlocked: bool) -> void:
 	if not unlocked or GameState.tutorial_completed:
 		return
 	if current_step == Step.WAITING_FOR_SHOP:
-		_set_step(Step.AUTOMATION_OPEN)
+		if _has_any_helper():
+			_set_step(Step.PLAY_MODES)
+		else:
+			_set_step(Step.AUTOMATION_OPEN)
+
+
+## Al contratar el primer asistente, aparece el selector de modos en el dock y mostramos la tarjeta que los explica.
+func _on_upgrade_purchased(_upgrade_id: String, _new_level: int) -> void:
+	if GameState.tutorial_completed or not _has_any_helper():
+		return
+	if current_step in [Step.WAITING_FOR_HELPER, Step.AUTOMATION_OPEN, Step.WAITING_FOR_SHOP]:
+		_set_step(Step.PLAY_MODES)
+
+
+## Confirma visualmente cuando el jugador prueba cambiar entre Manual, Hybrid y Full Idle.
+func _on_play_mode_changed(_new_mode: int) -> void:
+	if current_step != Step.PLAY_MODES:
+		return
+	_play_mode_tried = true
+	_refresh_progress_label()
 
 
 func _on_next_pressed() -> void:
 	if current_step == Step.BOX_AND_TRAY:
 		_advance_past_box_step()
 	elif current_step == Step.AUTOMATION_OPEN:
+		if _has_any_helper():
+			_set_step(Step.PLAY_MODES)
+		else:
+			_set_step(Step.WAITING_FOR_HELPER)
+	elif current_step == Step.PLAY_MODES:
 		complete_and_close()
 
 
 func _advance_past_box_step() -> void:
-	if GameState.shop_unlocked:
+	if _has_any_helper():
+		_set_step(Step.PLAY_MODES)
+	elif GameState.shop_unlocked:
 		_set_step(Step.AUTOMATION_OPEN)
 	else:
 		_set_step(Step.WAITING_FOR_SHOP)
@@ -223,7 +272,7 @@ func _set_step(step: int) -> void:
 	current_step = step
 	if _card == null:
 		return
-	if step == Step.DONE or step == Step.WAITING_FOR_SHOP:
+	if step == Step.DONE or step == Step.WAITING_FOR_SHOP or step == Step.WAITING_FOR_HELPER:
 		_card.visible = false
 		return
 
@@ -232,12 +281,14 @@ func _set_step(step: int) -> void:
 	_body_lbl.text = str(info.get("body", ""))
 	if step == Step.FLIP_PIECE:
 		_flips_done = 0
+	elif step == Step.PLAY_MODES:
+		_play_mode_tried = false
 	_refresh_progress_label()
 	var next_label: String = str(info.get("next_label", ""))
 	_next_btn.visible = not next_label.is_empty()
 	if _next_btn.visible:
 		_next_btn.text = next_label
-	_skip_btn.visible = (step != Step.AUTOMATION_OPEN)
+	_skip_btn.visible = (step != Step.PLAY_MODES)
 	_card.visible = true
 	_card.reset_size.call_deferred()
 
@@ -247,6 +298,9 @@ func _refresh_progress_label() -> void:
 		return
 	if current_step == Step.FLIP_PIECE:
 		_progress_lbl.text = "%d/%d pieces flipped" % [_flips_done, FLIPS_REQUIRED]
+		_progress_lbl.visible = true
+	elif current_step == Step.PLAY_MODES:
+		_progress_lbl.text = "✓ Mode switched! Click End when ready." if _play_mode_tried else "Try clicking Manual, Hybrid, or Full Idle below"
 		_progress_lbl.visible = true
 	else:
 		_progress_lbl.visible = false

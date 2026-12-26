@@ -796,6 +796,7 @@ func _test_save_manager_roundtrip() -> void:
 	GameState.active_helper_palette = GameCatalog.PaletteId.ASTRAL_CYAN
 
 	GameState.tutorial_completed = true
+	GameState.play_mode = GameState.PlayMode.FULL_IDLE
 	GameState.current_painting_id = "mona_test"
 	GameState.total_pieces_connected = 250
 	GameState.unlocked_achievements[GameCatalog.AchievementId.FIRST_CLICK] = true
@@ -811,6 +812,7 @@ func _test_save_manager_roundtrip() -> void:
 	_assert(GameState.reincarnation_count == 2 and GameState.epiphany == 33 and GameState.get_skill_level(GameCatalog.SkillId.GALLERY_MASTERY) == 3, "Fase 2: Guardar/Cargar preserva Potlatch, Epifanía y Habilidades de Prestigio")
 	_assert(GameState.is_painting_solved("mona_test") and GameState.get_painting_seals("mona_test") == 2 and GameState.is_vow_selected(GameCatalog.VowId.BLIND_CANVAS) and GameState.active_table_theme == GameCatalog.ThemeId.ROYAL_AMETHYST and GameState.active_helper_palette == GameCatalog.PaletteId.ASTRAL_CYAN, "Fase 2: Guardar/Cargar preserva Galería, Sellos de Obra Maestra, Votos y Cosméticos")
 	_assert(GameState.tutorial_completed, "UX: Guardar/Cargar preserva el estado tutorial_completed")
+	_assert(GameState.play_mode == GameState.PlayMode.FULL_IDLE, "Fase 3D: Guardar/Cargar preserva el modo de juego (Manual / Hybrid / Full Idle)")
 	_assert(GameState.current_painting_id == "mona_test" and GameState.total_pieces_connected == 250 and GameState.is_achievement_unlocked(GameCatalog.AchievementId.PIECES_100), "Fase 3: Guardar/Cargar preserva el cuadro actual, piezas conectadas y logros desbloqueados")
 
 	SaveManager.delete_save(test_path)
@@ -865,9 +867,16 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	board.player_dropped_piece_in_plate.emit()
 	_assert(tut.current_step == TutorialOverlay.Step.WAITING_FOR_SHOP and not tut.is_card_visible(), "UX: Tras el Paso 4 el tutorial espera en silencio a desbloquear la tienda")
 	GameState.add_credits(BigNumber.from_float(10.0))
-	_assert(tut.current_step == TutorialOverlay.Step.AUTOMATION_OPEN and tut.is_card_visible(), "UX: Al desbloquear la tienda aparece el mensaje final de automatización")
-	tut.complete_and_close()
-	_assert(GameState.tutorial_completed and not tut.is_card_visible(), "UX: Cerrar el mensaje final marca tutorial_completed y oculta el overlay")
+	_assert(tut.current_step == TutorialOverlay.Step.AUTOMATION_OPEN and tut.is_card_visible(), "UX: Al desbloquear la tienda aparece el mensaje de automatización")
+	tut._on_next_pressed()
+	_assert(tut.current_step == TutorialOverlay.Step.WAITING_FOR_HELPER and not tut.is_card_visible(), "UX: Tras 'Got it' el tutorial espera en silencio a que se contrate el primer asistente")
+	GameState.buy_upgrade(GameCatalog.UpgradeId.AUTO_CURSOR)
+	_assert(tut.current_step == TutorialOverlay.Step.PLAY_MODES and tut.is_card_visible(), "UX: Contratar el primer asistente muestra la tarjeta de Play Modes (Manual / Hybrid / Full Idle)")
+	GameState.set_play_mode(GameState.PlayMode.MANUAL)
+	_assert(tut._play_mode_tried and tut._progress_lbl.text.contains("Mode switched"), "UX: Cambiar de modo durante el tutorial confirma visualmente la acción")
+	GameState.set_play_mode(GameState.PlayMode.HYBRID)
+	tut._on_next_pressed()
+	_assert(GameState.tutorial_completed and not tut.is_card_visible(), "UX: Cerrar el paso de Play Modes marca tutorial_completed y oculta el overlay")
 
 	# 4. Blink solo se activa por velocidad (CURSOR_AGILITY >= 4), NO por comprar 10+ ayudantes
 	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 0
@@ -952,6 +961,44 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	var c0: AutoCursor = agent_mgr.cursors[0]
 	c0._process(0.05)
 	_assert(c0._is_ascended_visual and c0._ascended_aura.visible, "Fase 3C (P8): En modo Blink las manos 3D ascienden con aura psíquica")
+
+	# 9. Fase 3D: Modo Hybrid (Keystone Pieces, 4-6 Macro-Bags, Frenzy Dorado y selector de 3 modos)
+	GameState.reset_state()
+	GameState.active_tier_index = 0
+	board.start_new_puzzle(board.current_image, 10, 5)
+	var ks_pieces: Array[PuzzlePiece] = []
+	for qp in board.pieces:
+		if qp.is_keystone:
+			ks_pieces.append(qp)
+	_assert(ks_pieces.size() == 1 and ks_pieces[0].golden_glow > 0.5, "Fase 3D: Mini 50 genera 1 pieza Keystone brillante en oro")
+	var ks_p: PuzzlePiece = ks_pieces[0]
+	var ks_nb: PuzzlePiece = board.get_neighbors(ks_p)[0]
+	ks_nb.flip_instant_face_up()
+	var bot_match_hybrid: Dictionary = board.find_frontier_match_for_cluster(ks_nb.cluster)
+	var bot_touched_ks: bool = (not bot_match_hybrid.is_empty() and bot_match_hybrid["piece"] == ks_p)
+	_assert(not bot_touched_ks, "Fase 3D: En modo Hybrid los bots nunca tocan una pieza Keystone")
+	var cr_before_ks: BigNumber = GameState.credits.duplicate_bn()
+	board.merge_clusters(ks_nb.cluster, ks_p.cluster, ks_p.position, true)
+	_assert(not ks_p.is_keystone and GameState.is_frenzy_active() and hud._frenzy_lbl.visible, "Fase 3D: Encastrar una Keystone manualmente activa Golden Frenzy (20s) y muestra la insignia en el HUD")
+	_assert(GameState.credits.sub(cr_before_ks).gte(GameState.get_piece_credit_value()), "Fase 3D: Encastrar una Keystone otorga un bono instantáneo grande (10x base)")
+
+	# Macro-Bags 2x2 en XL-Grip 300 y 3x2 en Club 750
+	GameState.active_tier_index = 2
+	board.start_new_puzzle(board.current_image, 20, 15)
+	_assert(board.is_macro_bag_mode() and board._bag_target_counts.size() == 4, "Fase 3D: XL-Grip 300 divide el tablero en 4 Macro-Bags (2x2)")
+	var seam_a: PuzzlePiece = board.get_piece_at(9, 0)
+	var seam_b: PuzzlePiece = board.get_piece_at(10, 0)
+	seam_a.flip_instant_face_up()
+	seam_b.flip_instant_face_up()
+	_assert(seam_a.bag_id != seam_b.bag_id, "Fase 3D: Piezas vecinas en el límite de cuadrante pertenecen a distintos bag_id")
+	var seam_match_hybrid: Dictionary = board.find_frontier_match_for_cluster(seam_a.cluster)
+	var crossed_seam: bool = (not seam_match_hybrid.is_empty() and seam_match_hybrid["piece"].bag_id != seam_a.bag_id)
+	_assert(not crossed_seam, "Fase 3D: En modo Hybrid los bots respetan las costuras entre Macro-Bags")
+	GameState.set_play_mode(GameState.PlayMode.FULL_IDLE)
+	_assert(not GameState.is_hybrid_human_gate_active() and not GameState.automation_paused, "Fase 3D: El modo Full Idle desactiva el bloqueo humano para juego 100% AFK")
+	GameState.set_play_mode(GameState.PlayMode.MANUAL)
+	_assert(GameState.automation_paused, "Fase 3D: El modo Manual pausa toda la automatización")
+	GameState.set_play_mode(GameState.PlayMode.HYBRID)
 
 	main_inst.queue_free()
 	await get_tree().process_frame

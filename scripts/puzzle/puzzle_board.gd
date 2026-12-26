@@ -15,6 +15,7 @@ signal player_dragged_piece()
 signal player_rotated_piece()
 signal player_flipped_piece()
 signal player_dropped_piece_in_plate()
+signal human_milestone_ready(message: String)
 
 const TABLE_SIZE: Vector2 = Vector2(46.0, 30.0)
 const STARTER_ANCHOR: Vector3 = Vector3(-0.8, 0.0, 0.0)
@@ -64,6 +65,12 @@ var _merges_done: int = 0
 var _puzzle_done: bool = false
 var _next_cluster_id: int = 1
 var _stack_counter: int = 0
+
+var _bag_cols: int = 1
+var _bag_rows: int = 1
+var _bag_target_counts: Dictionary = {}
+var _completed_bags: Dictionary = {}
+var _announced_human_ready: bool = false
 
 var _highlight_facedown_active: bool = false
 var _highlight_pulse_time: float = 0.0
@@ -173,7 +180,7 @@ func _process(delta: float) -> void:
 			PuzzleCluster.active_rotating.erase(cl)
 
 	# mantiene el blob principal cerca de la mitad de la mesa a menos que el user lo toque
-	if not main_blob_player_anchored and main_blob != null and not main_blob.pieces.is_empty() and main_blob != _dragged_cluster:
+	if not is_macro_bag_mode() and not main_blob_player_anchored and main_blob != null and not main_blob.pieces.is_empty() and main_blob != _dragged_cluster:
 		if not main_blob.is_any_reserved_or_dragged():
 			var c: Vector3 = main_blob.get_center_world_pos()
 			var offset := Vector3(STARTER_ANCHOR.x - c.x, 0.0, STARTER_ANCHOR.z - c.z)
@@ -381,6 +388,19 @@ func start_new_puzzle(image: Image, p_cols: int, p_rows: int) -> void:
 	_next_cluster_id = 1
 	_stack_counter = 0
 
+	_bag_target_counts.clear()
+	_completed_bags.clear()
+	_announced_human_ready = false
+	if GameState.active_tier_index <= 1:
+		_bag_cols = 1
+		_bag_rows = 1
+	elif GameState.active_tier_index <= 3:
+		_bag_cols = 2
+		_bag_rows = 2
+	else:
+		_bag_cols = 3
+		_bag_rows = 2
+
 	current_image = image
 	current_texture = ImageTexture.create_from_image(image)
 
@@ -442,6 +462,8 @@ func start_new_puzzle(image: Image, p_cols: int, p_rows: int) -> void:
 		)
 		var pos: Vector3 = get_dispersed_scatter_pos()
 		piece.position = Vector3(pos.x, stack_y, pos.z)
+		piece.bag_id = mini(int((r * _bag_rows) / maxi(rows, 1)), _bag_rows - 1) * _bag_cols + mini(int((c * _bag_cols) / maxi(cols, 1)), _bag_cols - 1)
+		_bag_target_counts[piece.bag_id] = int(_bag_target_counts.get(piece.bag_id, 0)) + 1
 		_pieces_root.add_child(piece)
 		pieces.append(piece)
 		pieces_by_grid[r * cols + c] = piece
@@ -460,6 +482,29 @@ func start_new_puzzle(image: Image, p_cols: int, p_rows: int) -> void:
 				p.neighbors.append(nb)
 		if p.cluster != null:
 			p.cluster.refresh_frontier()
+
+	# En tiers 0-1 (Keystone mode) elegimos 1 o 2 piezas centrales doradas para el cierre humano
+	if not is_macro_bag_mode():
+		var interior: Array[PuzzlePiece] = []
+		for p in pieces:
+			if not p.is_border:
+				interior.append(p)
+		var center := Vector2(float(cols - 1) * 0.5, float(rows - 1) * 0.5)
+		interior.sort_custom(func(a: PuzzlePiece, b: PuzzlePiece) -> bool:
+			var da: float = Vector2(float(a.col), float(a.row)).distance_squared_to(center)
+			var db: float = Vector2(float(b.col), float(b.row)).distance_squared_to(center)
+			return da < db
+		)
+		var central_pool: Array[PuzzlePiece] = interior.slice(0, mini(4, interior.size()))
+		central_pool.shuffle()
+		var keystone_count: int = 1 if GameState.active_tier_index <= 0 else 2
+		var respect_shadow_vow: bool = GameState.is_vow_active_and_intact(GameCatalog.VowId.SHADOW_SPREAD)
+		for i in range(mini(keystone_count, central_pool.size())):
+			var kp: PuzzlePiece = central_pool[i]
+			kp.is_keystone = true
+			if not respect_shadow_vow:
+				kp.flip_instant_face_up()
+			kp.set_golden_glow(1.0)
 
 	var total_links: BigNumber = BigNumber.from_float(float(max(pieces.size() - 1, 1)))
 	GameState.report_progress(0, total_links)
@@ -542,6 +587,36 @@ func get_island_zone_pos(zone_index: int) -> Vector3:
 	return clamp_point_to_table(ISLAND_ZONES[posmod(zone_index, ISLAND_ZONES.size())], 2.2)
 
 
+func is_macro_bag_mode() -> bool:
+	return (_bag_cols * _bag_rows) > 1
+
+
+## Devuelve la zona espaciada sobre el paño donde se arma y estaciona cada bolsa macro.
+func get_bag_zone_pos(bag_id: int) -> Vector3:
+	if not is_macro_bag_mode():
+		return STARTER_ANCHOR
+	var bc: int = clampi(bag_id % maxi(_bag_cols, 1), 0, maxi(_bag_cols - 1, 0))
+	var br: int = clampi(bag_id / maxi(_bag_cols, 1), 0, maxi(_bag_rows - 1, 0))
+	var bag_w: float = (cell_world_size.x * float(cols)) / float(maxi(_bag_cols, 1))
+	var bag_h: float = (cell_world_size.y * float(rows)) / float(maxi(_bag_rows, 1))
+	var half_t: Vector2 = GameState.get_table_dimensions() * 0.5
+	var step_x: float = clampf(bag_w + 2.6, 5.8, maxf((half_t.x * 1.1) / float(maxi(_bag_cols - 1, 1)), 6.2))
+	var step_z: float = clampf(bag_h + 2.4, 5.6, maxf((half_t.y * 1.1) / float(maxi(_bag_rows - 1, 1)), 6.0))
+	var nx: float = float(bc) - float(_bag_cols - 1) * 0.5
+	var nz: float = float(br) - float(_bag_rows - 1) * 0.5
+	var raw := Vector3(1.5 + nx * step_x, 0.0, nz * step_z)
+	return clamp_point_to_table(raw, 2.5)
+
+
+func is_cluster_bag_completed(cl: PuzzleCluster) -> bool:
+	if cl == null or cl.pieces.is_empty() or not is_macro_bag_mode():
+		return false
+	for p in cl.pieces:
+		if not _completed_bags.has(p.bag_id):
+			return false
+	return true
+
+
 func get_snap_tolerance() -> float:
 	return maxf(minf(cell_world_size.x, cell_world_size.y) * 0.50, 0.36)
 
@@ -607,6 +682,13 @@ func merge_clusters(target_cluster: PuzzleCluster, incoming_cluster: PuzzleClust
 		keeper = incoming_cluster
 		absorbed = target_cluster
 
+	var has_keystone: bool = _cluster_has_keystone(keeper) or _cluster_has_keystone(absorbed)
+	var is_keystone_snap: bool = by_player and has_keystone
+	var distinct_bags: bool = is_macro_bag_mode() and _clusters_have_distinct_bags(keeper, absorbed)
+	# Solo damos el premio de Macro-Bag si al menos uno de los dos clusters unidos ya es una bolsa completa (evita farmear singletons en la costura).
+	var involves_completed_bag: bool = is_cluster_bag_completed(keeper) or is_cluster_bag_completed(absorbed)
+	var is_macro_bag_join: bool = by_player and distinct_bags and involves_completed_bag
+
 	_straighten_keeper_on_merge(keeper, by_player)
 
 	for p in absorbed.pieces:
@@ -618,10 +700,26 @@ func merge_clusters(target_cluster: PuzzleCluster, incoming_cluster: PuzzleClust
 	clusters.erase(absorbed)
 	_update_main_blob_on_merge(keeper, by_player)
 
+	# Siempre limpiamos `is_keystone` y el brillo dorado aunque lo haya encastrado un bot en FULL_IDLE.
+	if has_keystone:
+		for p in keeper.pieces:
+			if p.is_keystone:
+				p.is_keystone = false
+				p.set_golden_glow(0.0)
+	if distinct_bags:
+		for p in keeper.pieces:
+			if p.golden_glow > 0.0:
+				p.set_golden_glow(0.0)
+
 	_merges_done += 1
 	var base_reward: BigNumber = GameState.get_piece_credit_value()
 	var bonus_mult: float = 1.0 + GameState.get_island_merge_bonus_rate() * float(mini(merged_piece_count - 1, 10))
 	var reward: BigNumber = base_reward.mul_float(bonus_mult).floor_bn()
+	if is_keystone_snap or is_macro_bag_join:
+		var frenzy_bonus: BigNumber = base_reward.mul_float(GameState.KEYSTONE_INSTANT_MULT).floor_bn()
+		reward = reward.add(frenzy_bonus)
+		GameState.trigger_golden_frenzy()
+
 	GameState.add_credits(reward, not by_player)
 	GameState.report_progress(_merges_done, BigNumber.from_float(float(max(pieces.size() - 1, 1))))
 	SfxSynth.play("snap", 0.08)
@@ -629,8 +727,83 @@ func merge_clusters(target_cluster: PuzzleCluster, incoming_cluster: PuzzleClust
 
 	if clusters.size() <= 1 and not _puzzle_done:
 		_handle_puzzle_completed(keeper)
+	elif is_macro_bag_mode() and not _puzzle_done:
+		_check_bag_completed(keeper, by_player)
+	elif not is_macro_bag_mode() and not _puzzle_done and not _announced_human_ready and GameState.is_hybrid_human_gate_active():
+		if _are_only_keystones_remaining():
+			_announced_human_ready = true
+			human_milestone_ready.emit("Golden Keystone waiting! Snap it in for a 10x bonus + Golden Frenzy!")
 
 	return keeper
+
+
+func _cluster_has_keystone(cl: PuzzleCluster) -> bool:
+	if cl == null:
+		return false
+	for p in cl.pieces:
+		if p.is_keystone:
+			return true
+	return false
+
+
+func _clusters_have_distinct_bags(a: PuzzleCluster, b: PuzzleCluster) -> bool:
+	if a == null or b == null or a.pieces.is_empty() or b.pieces.is_empty():
+		return false
+	var bags_a: Dictionary = {}
+	for p in a.pieces:
+		bags_a[p.bag_id] = true
+	for p in b.pieces:
+		if bags_a.has(p.bag_id):
+			return false
+	return true
+
+
+## Detecta cuando una bolsa macro queda 100% armada por separado, la ilumina en dorado
+## y (en modo Hybrid) la estaciona girada un múltiplo de 45° para el cierre manual.
+func _check_bag_completed(keeper: PuzzleCluster, by_player: bool) -> void:
+	if keeper == null or keeper.pieces.is_empty():
+		return
+	var bid: int = keeper.pieces[0].bag_id
+	if _completed_bags.has(bid):
+		return
+	for p in keeper.pieces:
+		if p.bag_id != bid:
+			return
+	var target_count: int = int(_bag_target_counts.get(bid, -1))
+	if target_count <= 0 or keeper.size() != target_count:
+		return
+
+	_completed_bags[bid] = true
+	for p in keeper.pieces:
+		p.set_golden_glow(0.75)
+
+	if not by_player and GameState.is_hybrid_human_gate_active():
+		var zone_pos: Vector3 = get_bag_zone_pos(bid)
+		var center: Vector3 = keeper.get_center_world_pos()
+		keeper.translate_xz(Vector3(zone_pos.x - center.x, 0.0, zone_pos.z - center.z))
+		var rand_rot: float = ROTATE_STEP_RAD * float(randi_range(1, 7))
+		keeper.set_rotation_around_pivot(rand_rot, keeper.get_center_world_pos(), true)
+
+	if _completed_bags.size() >= _bag_target_counts.size() and not _announced_human_ready:
+		_announced_human_ready = true
+		human_milestone_ready.emit("All %d bags assembled! Spin with R and snap them together for Golden Frenzy!" % _bag_target_counts.size())
+
+
+func _are_only_keystones_remaining() -> bool:
+	var non_keystone_clusters: int = 0
+	var remaining_keystones: int = 0
+	for cl in clusters:
+		if cl.pieces.is_empty():
+			continue
+		var has_normal: bool = false
+		for p in cl.pieces:
+			if p.is_keystone:
+				remaining_keystones += 1
+			else:
+				has_normal = true
+		if has_normal:
+			non_keystone_clusters += 1
+	return remaining_keystones > 0 and non_keystone_clusters <= 1
 
 
 ## Endereza el cluster que absorbe si lo armó un bot o si es una pieza suelta dentro del rango de auto-aim.
@@ -656,6 +829,10 @@ func _update_main_blob_on_merge(keeper: PuzzleCluster, by_player: bool) -> void:
 ## Cierra el puzzle al quedar 1 solo cluster, alinea al centro si el jugador no lo ancló y notifica a GameState.
 func _handle_puzzle_completed(keeper: PuzzleCluster) -> void:
 	_puzzle_done = true
+	for p in keeper.pieces:
+		if p.is_keystone:
+			p.is_keystone = false
+		p.set_golden_glow(0.0)
 	# alinea todo el puzzle a menos que el player lo haya tocado
 	keeper.set_rotation_around_pivot(0.0, keeper.get_center_world_pos(), true)
 	if not main_blob_player_anchored:
@@ -795,6 +972,8 @@ func _score_sorter_candidate(
 func find_any_plated_frontier_match(ignore_agent: Node = null) -> Dictionary:
 	var main_hits: Array[Dictionary] = []
 	var other_hits: Array[Dictionary] = []
+	var hybrid_gate: bool = GameState.is_hybrid_human_gate_active()
+	var macro_bags: bool = is_macro_bag_mode()
 
 	for plate in get_all_plates():
 		if plate == null or not is_instance_valid(plate):
@@ -802,10 +981,16 @@ func find_any_plated_frontier_match(ignore_agent: Node = null) -> Dictionary:
 		for p in plate.stored_pieces:
 			if not is_instance_valid(p) or p.is_face_down or p.cluster == null:
 				continue
+			if hybrid_gate and p.is_keystone:
+				continue
 			if p.cluster.is_any_reserved_or_dragged(ignore_agent):
 				continue
 			for nb in get_neighbors(p):
 				if nb.is_face_down or nb.cluster == null or nb.cluster == p.cluster:
+					continue
+				if hybrid_gate and nb.is_keystone:
+					continue
+				if hybrid_gate and macro_bags and p.bag_id != nb.bag_id:
 					continue
 				if nb.is_dragged:
 					continue
@@ -847,13 +1032,21 @@ func find_frontier_match_for_cluster(
 	var plated_matches: Array[Dictionary] = []
 	var normal_matches: Array[Dictionary] = []
 	var seen_candidates: Dictionary = {}
+	var hybrid_gate: bool = GameState.is_hybrid_human_gate_active()
+	var macro_bags: bool = is_macro_bag_mode()
 
 	var search_pieces: Array[PuzzlePiece] = target_cluster.frontier_pieces if not target_cluster.frontier_pieces.is_empty() else target_cluster.pieces
 	for anchor in search_pieces:
 		if anchor.is_face_down:
 			continue
+		if hybrid_gate and anchor.is_keystone:
+			continue
 		for nb in get_neighbors(anchor):
 			if nb.is_face_down or nb.cluster == target_cluster or nb.cluster == null:
+				continue
+			if hybrid_gate and nb.is_keystone:
+				continue
+			if hybrid_gate and macro_bags and anchor.bag_id != nb.bag_id:
 				continue
 			# RED FLAG: nunca dejes que una isla chica arrastre al main_blob hacia ella
 			if nb.cluster == main_blob and target_cluster != main_blob:
@@ -896,8 +1089,11 @@ func find_frontier_match_for_cluster(
 
 func find_lookalike_piece(real_piece: PuzzlePiece, match_by_shape: bool) -> PuzzlePiece:
 	var candidates: Array[PuzzlePiece] = []
+	var hybrid_gate: bool = GameState.is_hybrid_human_gate_active()
 	for p in pieces:
 		if p == real_piece or p.is_face_down or p.is_in_connected_cluster() or not p.is_available_for_agent():
+			continue
+		if hybrid_gate and p.is_keystone:
 			continue
 		if match_by_shape and p.shape_code == real_piece.shape_code:
 			candidates.append(p)
@@ -911,8 +1107,12 @@ func find_lookalike_piece(real_piece: PuzzlePiece, match_by_shape: bool) -> Puzz
 func find_seed_piece(border_only: bool, desired_hue: int = -1) -> PuzzlePiece:
 	var loose_candidates: Array[PuzzlePiece] = []
 	var plated_candidates: Array[PuzzlePiece] = []
+	var hybrid_gate: bool = GameState.is_hybrid_human_gate_active()
+	var macro_bags: bool = is_macro_bag_mode()
 	for p in pieces:
 		if p.is_face_down or p.is_in_connected_cluster() or not p.is_available_for_agent():
+			continue
+		if hybrid_gate and p.is_keystone:
 			continue
 		if border_only and not p.is_border:
 			continue
@@ -920,6 +1120,10 @@ func find_seed_piece(border_only: bool, desired_hue: int = -1) -> PuzzlePiece:
 			continue
 		var has_nb: bool = false
 		for nb in get_neighbors(p):
+			if hybrid_gate and nb.is_keystone:
+				continue
+			if hybrid_gate and macro_bags and p.bag_id != nb.bag_id:
+				continue
 			if not nb.is_face_down and (not border_only or nb.is_border):
 				has_nb = true
 				break

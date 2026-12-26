@@ -58,6 +58,7 @@ func _ready() -> void:
 		if hud.tutorial_overlay != null:
 			hud.tutorial_overlay.notify_box_or_tray_used()
 	)
+	puzzle_board.human_milestone_ready.connect(func(msg: String): hud.set_ticker_message(msg))
 
 	GameState.upgrade_purchased.connect(_on_upgrade_purchased)
 	GameState.tier_unlocked.connect(_on_tier_unlocked)

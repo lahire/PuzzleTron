@@ -6,7 +6,7 @@ uniform bool is_back_face = false;
 uniform float highlight_facedown_global = 0.0; // Pulsed 0..1 when player activates "Highlight Face-Down"
 
 // Per-instance visual feedback only (face-up vs face-down uses separate shared materials so 1000+ pieces never overflow!)
-// x = hover_amount, y = flash_amount, z = plated_tint, w = unused
+// x = hover_amount, y = flash_amount, z = plated_tint, w = keystone_glow
 instance uniform vec4 piece_state = vec4(0.0, 0.0, 0.0, 0.0);
 
 float hash21(vec2 p) {
@@ -19,6 +19,7 @@ void fragment() {
 	float hover_amount = piece_state.x;
 	float flash_amount = piece_state.y;
 	float plated_tint  = piece_state.z;
+	float keystone_glow = piece_state.w;
 
 	vec3 col;
 	vec3 emit = vec3(0.0);
@@ -61,6 +62,13 @@ void fragment() {
 	// Golden snap sheen when locking into a cluster
 	col = mix(col, vec3(1.0, 0.94, 0.64), flash_amount * 0.68);
 	emit += vec3(1.0, 0.88, 0.45) * flash_amount * 0.42;
+
+	// Golden shimmer for interactive Keystone / Bag pieces
+	if (!is_back_face && keystone_glow > 0.01) {
+		float pulse = 0.65 + 0.35 * sin(TIME * 4.2);
+		col = mix(col, vec3(1.0, 0.86, 0.38), keystone_glow * 0.22 * pulse);
+		emit += vec3(1.0, 0.82, 0.30) * keystone_glow * 0.32 * pulse;
+	}
 
 	ALBEDO = col;
 	ROUGHNESS = is_back_face ? 0.88 : 0.52;

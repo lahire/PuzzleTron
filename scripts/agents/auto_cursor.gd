@@ -396,7 +396,7 @@ func _plan_border_move(smart_border: bool) -> Dictionary:
 	if border_cl == null:
 		var seed_p: PuzzlePiece = board.find_seed_piece(smart_border)
 		if seed_p != null:
-			_begin_seed_move(seed_p, PuzzleBoard.STARTER_ANCHOR)
+			_begin_seed_move(seed_p, _get_seed_dest(seed_p, PuzzleBoard.STARTER_ANCHOR))
 			return {"seeded": true}
 		return {}
 
@@ -405,14 +405,29 @@ func _plan_border_move(smart_border: bool) -> Dictionary:
 		match_info = board.find_frontier_match_for_cluster(border_cl, true, -1, self)
 	if match_info.is_empty():
 		match_info = board.find_frontier_match_for_cluster(border_cl, false, -1, self)
+	if match_info.is_empty() and _is_hybrid_macro_bag():
+		for cl in board.clusters:
+			if cl == border_cl or not cl.is_border_cluster or board.is_cluster_bag_completed(cl):
+				continue
+			if _cluster_has_plated_or_boxed_piece(cl):
+				continue
+			if smart_border:
+				match_info = board.find_frontier_match_for_cluster(cl, true, -1, self)
+			if match_info.is_empty():
+				match_info = board.find_frontier_match_for_cluster(cl, false, -1, self)
+			if not match_info.is_empty():
+				break
 	return match_info
 
 
 func _plan_island_move(smart_island: bool) -> Dictionary:
+	if my_island_cluster != null and _is_hybrid_macro_bag() and board.is_cluster_bag_completed(my_island_cluster):
+		my_island_cluster = null
+
 	if my_island_cluster != null and my_island_cluster.is_singleton() and _is_piece_on_plate_or_box(my_island_cluster.pieces[0]):
 		var stranded: PuzzlePiece = my_island_cluster.pieces[0]
 		if stranded.is_available_for_agent():
-			_begin_seed_move(stranded, board.get_island_zone_pos(island_zone_index))
+			_begin_seed_move(stranded, _get_seed_dest(stranded, board.get_island_zone_pos(island_zone_index)))
 			return {"seeded": true}
 		my_island_cluster = null
 
@@ -443,7 +458,8 @@ func _seed_new_island(smart_island: bool) -> Dictionary:
 	if seed_p == null:
 		return {}
 
-	var zone_pos: Vector3 = _nudge_clear_of_plates(board.get_island_zone_pos(island_zone_index), seed_p)
+	var base_zone: Vector3 = _get_seed_dest(seed_p, board.get_island_zone_pos(island_zone_index))
+	var zone_pos: Vector3 = _nudge_clear_of_plates(base_zone, seed_p)
 	my_island_cluster = seed_p.cluster
 	if _is_piece_on_plate_or_box(seed_p) or seed_p.position.distance_to(zone_pos) > 2.5:
 		_begin_seed_move(seed_p, zone_pos)
@@ -452,31 +468,73 @@ func _seed_new_island(smart_island: bool) -> Dictionary:
 
 
 func _plan_shape_move() -> Dictionary:
-	var main_cl: PuzzleCluster = board.get_largest_cluster()
-	if main_cl != null:
-		return board.find_frontier_match_for_cluster(main_cl, false, -1, self)
+	if _is_hybrid_macro_bag():
+		var bag_match: Dictionary = _find_macro_bag_cluster_match()
+		if not bag_match.is_empty():
+			return bag_match
+	else:
+		var main_cl: PuzzleCluster = board.get_largest_cluster()
+		if main_cl != null:
+			return board.find_frontier_match_for_cluster(main_cl, false, -1, self)
 	var seed_p: PuzzlePiece = board.find_seed_piece(false, -1)
 	if seed_p == null:
 		return {}
-	if _is_piece_on_plate_or_box(seed_p):
-		_begin_seed_move(seed_p, PuzzleBoard.STARTER_ANCHOR)
+	if _should_seed_piece_to_zone(seed_p):
+		_begin_seed_move(seed_p, _get_seed_dest(seed_p, PuzzleBoard.STARTER_ANCHOR))
 		return {"seeded": true}
 	return board.find_frontier_match_for_cluster(seed_p.cluster, false, -1, self)
 
 
 func _plan_fallback_move() -> Dictionary:
-	var fallback_cl: PuzzleCluster = board.get_largest_cluster()
-	if fallback_cl != null:
-		var match_info: Dictionary = board.find_frontier_match_for_cluster(fallback_cl, false, -1, self)
-		if not match_info.is_empty():
-			return match_info
+	if _is_hybrid_macro_bag():
+		var bag_match: Dictionary = _find_macro_bag_cluster_match()
+		if not bag_match.is_empty():
+			return bag_match
+	else:
+		var fallback_cl: PuzzleCluster = board.get_largest_cluster()
+		if fallback_cl != null:
+			var match_info: Dictionary = board.find_frontier_match_for_cluster(fallback_cl, false, -1, self)
+			if not match_info.is_empty():
+				return match_info
 	var any_seed: PuzzlePiece = board.find_seed_piece(false, -1)
 	if any_seed == null:
 		return {}
-	if _is_piece_on_plate_or_box(any_seed):
-		_begin_seed_move(any_seed, PuzzleBoard.STARTER_ANCHOR)
+	if _should_seed_piece_to_zone(any_seed):
+		_begin_seed_move(any_seed, _get_seed_dest(any_seed, PuzzleBoard.STARTER_ANCHOR))
 		return {"seeded": true}
 	return board.find_frontier_match_for_cluster(any_seed.cluster, false, -1, self)
+
+
+func _is_hybrid_macro_bag() -> bool:
+	return board != null and board.is_macro_bag_mode() and GameState.is_hybrid_human_gate_active()
+
+
+func _get_seed_dest(seed_p: PuzzlePiece, default_dest: Vector3) -> Vector3:
+	if _is_hybrid_macro_bag() and seed_p != null:
+		return board.get_bag_zone_pos(seed_p.bag_id)
+	return default_dest
+
+
+func _should_seed_piece_to_zone(seed_p: PuzzlePiece) -> bool:
+	if _is_piece_on_plate_or_box(seed_p):
+		return true
+	if _is_hybrid_macro_bag() and seed_p != null:
+		var zone_pos: Vector3 = _nudge_clear_of_plates(board.get_bag_zone_pos(seed_p.bag_id), seed_p)
+		return seed_p.position.distance_to(zone_pos) > 2.5
+	return false
+
+
+func _find_macro_bag_cluster_match() -> Dictionary:
+	var multi: Array[PuzzleCluster] = []
+	for cl in board.clusters:
+		if cl.size() > 1 and not board.is_cluster_bag_completed(cl) and not _cluster_has_plated_or_boxed_piece(cl):
+			multi.append(cl)
+	multi.sort_custom(func(a: PuzzleCluster, b: PuzzleCluster) -> bool: return a.size() > b.size())
+	for cl in multi:
+		var match_info: Dictionary = board.find_frontier_match_for_cluster(cl, false, -1, self)
+		if not match_info.is_empty():
+			return match_info
+	return {}
 
 
 func _commit_planned_move(match_info: Dictionary) -> bool:
@@ -729,12 +787,15 @@ func _cluster_has_plated_or_boxed_piece(cl: PuzzleCluster) -> bool:
 
 
 func _find_border_cluster() -> PuzzleCluster:
+	var skip_completed: bool = _is_hybrid_macro_bag()
 	if board.main_blob != null and not board.main_blob.pieces.is_empty() and board.main_blob.is_border_cluster:
-		if not _cluster_has_plated_or_boxed_piece(board.main_blob):
+		if not (skip_completed and board.is_cluster_bag_completed(board.main_blob)) and not _cluster_has_plated_or_boxed_piece(board.main_blob):
 			return board.main_blob
 	var best: PuzzleCluster = null
 	for cl in board.clusters:
 		if not cl.is_border_cluster:
+			continue
+		if skip_completed and board.is_cluster_bag_completed(cl):
 			continue
 		if _cluster_has_plated_or_boxed_piece(cl):
 			continue

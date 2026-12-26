@@ -27,6 +27,7 @@ func _ready() -> void:
 	GameState.puzzle_completed.connect(func(_t, _b): _trigger_event_save())
 	GameState.tutorial_completed_changed.connect(func(_c): _trigger_event_save())
 	GameState.achievement_unlocked.connect(func(_a): _trigger_event_save())
+	GameState.play_mode_changed.connect(func(_m): _trigger_event_save())
 
 
 func _process(delta: float) -> void:
@@ -83,6 +84,7 @@ func serialize_state() -> Dictionary:
 		"active_helper_palette": GameState.active_helper_palette,
 		"cozy_fog_enabled": GameState.cozy_fog_enabled,
 		"selected_vows": GameState.selected_vows.duplicate(),
+		"play_mode": GameState.play_mode,
 	}
 
 
@@ -139,6 +141,8 @@ func deserialize_state(data: Dictionary) -> bool:
 	GameState.cozy_fog_enabled = bool(data.get("cozy_fog_enabled", false))
 
 	_load_bool_dict(data, "selected_vows", GameState.selected_vows, GameState.VOW_DEFS)
+	GameState.play_mode = clampi(int(data.get("play_mode", GameState.PlayMode.HYBRID)), GameState.PlayMode.MANUAL, GameState.PlayMode.FULL_IDLE)
+	GameState.automation_paused = (GameState.play_mode == GameState.PlayMode.MANUAL)
 
 	# Emit refresh signals so UI & 3D scene sync cleanly
 	GameState.shop_unlocked_changed.emit(GameState.shop_unlocked)
@@ -149,6 +153,8 @@ func deserialize_state(data: Dictionary) -> bool:
 	GameState.table_size_changed.emit(GameState.get_table_size_tier())
 	GameState.void_tables_changed.emit()
 	GameState.gallery_updated.emit(GameState.solved_paintings.size())
+	GameState.play_mode_changed.emit(GameState.play_mode)
+	GameState.automation_paused_changed.emit(GameState.automation_paused)
 	_is_loading = false
 	return true
 
