@@ -81,6 +81,7 @@ func serialize_state() -> Dictionary:
 		"active_table_theme": GameState.active_table_theme,
 		"owned_helper_palettes": GameState.owned_helper_palettes.duplicate(),
 		"active_helper_palette": GameState.active_helper_palette,
+		"cozy_fog_enabled": GameState.cozy_fog_enabled,
 		"selected_vows": GameState.selected_vows.duplicate(),
 	}
 
@@ -135,6 +136,7 @@ func deserialize_state(data: Dictionary) -> bool:
 	GameState.active_helper_palette = _pick_owned_cosmetic(
 		data, "active_helper_palette", GameState.HELPER_PALETTES, GameState.owned_helper_palettes, GameCatalog.PaletteId.SPECTRAL
 	)
+	GameState.cozy_fog_enabled = bool(data.get("cozy_fog_enabled", false))
 
 	_load_bool_dict(data, "selected_vows", GameState.selected_vows, GameState.VOW_DEFS)
 

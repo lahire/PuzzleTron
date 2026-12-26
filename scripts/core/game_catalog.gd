@@ -105,7 +105,7 @@ class AchievementId:
 ## Curva de progresión de tamaños de rompecabezas: Acto I (50 -> 1,000) y Acto II (10K -> 1e20).
 const TIERS: Array[Dictionary] = [
 	{
-		"name": "Niños 50",
+		"name": "Mini 50",
 		"cols": 10,
 		"rows": 5,
 		"piece_count": 50.0,
@@ -116,7 +116,7 @@ const TIERS: Array[Dictionary] = [
 		"unlock_exp": 0,
 	},
 	{
-		"name": "Jóvenes 100",
+		"name": "Sobremesa 100",
 		"cols": 10,
 		"rows": 10,
 		"piece_count": 100.0,
@@ -127,7 +127,7 @@ const TIERS: Array[Dictionary] = [
 		"unlock_exp": 0,
 	},
 	{
-		"name": "Basic 300",
+		"name": "XL-Grip 300",
 		"cols": 20,
 		"rows": 15,
 		"piece_count": 300.0,
@@ -138,7 +138,7 @@ const TIERS: Array[Dictionary] = [
 		"unlock_exp": 0,
 	},
 	{
-		"name": "Principiante 500",
+		"name": "Finde 500",
 		"cols": 25,
 		"rows": 20,
 		"piece_count": 500.0,
@@ -149,7 +149,7 @@ const TIERS: Array[Dictionary] = [
 		"unlock_exp": 0,
 	},
 	{
-		"name": "Avanzado 750",
+		"name": "Club 750",
 		"cols": 30,
 		"rows": 25,
 		"piece_count": 750.0,
@@ -160,7 +160,7 @@ const TIERS: Array[Dictionary] = [
 		"unlock_exp": 0,
 	},
 	{
-		"name": "Experto 1000",
+		"name": "Clásico 1000",
 		"cols": 40,
 		"rows": 25,
 		"piece_count": 1000.0,
@@ -170,9 +170,9 @@ const TIERS: Array[Dictionary] = [
 		"unlock_cost": 2000000.0,
 		"unlock_exp": 0,
 	},
-	# --- Act II: Escala masiva tras el primer Prestige ---
+	# --- Act II: Escala masiva tras el primer Ascenso ---
 	{
-		"name": "Super 10K",
+		"name": "Panorámico 10K",
 		"cols": 10,
 		"rows": 10,
 		"piece_count": 1.0,
@@ -183,7 +183,7 @@ const TIERS: Array[Dictionary] = [
 		"unlock_exp": 7,
 	},
 	{
-		"name": "ONE MILLON DO, digo piezas 1M",
+		"name": "Galpón 1M",
 		"cols": 10,
 		"rows": 10,
 		"piece_count": 1.0,
@@ -194,7 +194,7 @@ const TIERS: Array[Dictionary] = [
 		"unlock_exp": 8,
 	},
 	{
-		"name": "Numeros con e principiante 1e12",
+		"name": "Planeta 1T",
 		"cols": 10,
 		"rows": 10,
 		"piece_count": 1.0,
@@ -205,7 +205,7 @@ const TIERS: Array[Dictionary] = [
 		"unlock_exp": 11,
 	},
 	{
-		"name": "Uno por diez a la veinte 1e20",
+		"name": "Universo 1e20",
 		"cols": 10,
 		"rows": 10,
 		"piece_count": 1.0,
@@ -717,7 +717,7 @@ const ACHIEVEMENT_DEFS: Dictionary = {
 	},
 	AchievementId.COSMIC_OPUS: {
 		"title": "1e20 Pieces Later",
-		"desc": "Unlock the 1e20 Opus Exorbitante tier.",
+		"desc": "Unlock the Universo 1e20 edition.",
 		"quote": "Humanly impossible, mathematically inevitable.",
 		"badge": "e20",
 	},
@@ -742,4 +742,28 @@ const ACHIEVEMENT_ORDER: Array[String] = [
 	AchievementId.ASCEND_3,
 	AchievementId.HALL_OWNER,
 	AchievementId.COSMIC_OPUS,
+]
+
+
+## Frases ambientales de 1 línea para el ticker superior del HUD (centralizadas acá para traducirlas fácil).
+const TICKER_LINES_EARLY: Array[String] = [
+	"You dump 50 cardboard pieces onto the felt. Half of them are upside down.",
+	"You swear you just saw that sky piece a second ago.",
+	"Corner pieces first. Civilization has rules.",
+	"The empty box base makes a surprisingly decent sorting tray.",
+]
+
+const TICKER_LINES_MID: Array[String] = [
+	"Your helpers are starting to argue over corner pieces...",
+	"Mano Fantasma #4 has discovered the joy of sorting by vibes.",
+	"Wikimedia Commons just sent you a thank-you card.",
+	"Your dining table is permanently repurposed for fine art.",
+	"Blink mode engaged. Walking across felt is so last century.",
+]
+
+const TICKER_LINES_COSMIC: Array[String] = [
+	"The void beneath the table hums with interlocking cardboard tabs.",
+	"Scientists confirm: everything is a jigsaw puzzle if you zoom out far enough.",
+	"Parallel tables in the Puzzleverse report record-breaking snap velocity.",
+	"1e20 pieces later, someone finally found the last edge piece.",
 ]

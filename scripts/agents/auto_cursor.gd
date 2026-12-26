@@ -26,6 +26,7 @@ var _state: State = State.IDLE
 var _timer: float = 0.0
 var _idle_scan_cooldown: float = 0.0
 var _home_patrol_pos: Vector3 = Vector3.ZERO
+var _orbit_angle: float = 0.0
 
 var _moving_cluster: PuzzleCluster = null
 var _target_cluster: PuzzleCluster = null
@@ -49,8 +50,9 @@ func setup_cursor(puzzle_board: PuzzleBoard, start_pos: Vector3, role_index: int
 
 	focus_hue_bucket = (role_index * 2) % JigsawGenerator.HUE_BUCKET_NAMES.size()
 	island_zone_index = role_index % PuzzleBoard.ISLAND_ZONES.size()
+	_orbit_angle = float(role_index) * (TAU / 12.0)
 
-	init_agent(puzzle_board, start_pos, _get_role_color(), true)
+	init_agent(puzzle_board, start_pos, _get_role_color(), true, VisualStyle.HAND)
 	_timer = randf_range(0.15, 0.55)
 	_state = State.COOLDOWN
 
@@ -111,10 +113,14 @@ func _process(delta: float) -> void:
 
 	var speed_mult: float = _get_effective_speed_mult()
 
-	# Modo Blink-Teleport: con muchos helpers, viajar frame a frame satura CPU y tapa la mesa
+	# Modo Blink-Teleport ("Ascended Mind"): las manos ascienden al perímetro de la mesa con aura psíquica
+	# y lanzan haces hacia las piezas encastradas para mantener la pintura 100% despejada.
 	if GameState.is_teleport_mode_active():
+		set_ascended_visual(true)
+		_step_ascended_orbit(dt)
 		_process_teleport_mode(dt, speed_mult)
 		return
+	set_ascended_visual(false)
 
 	var move_speed: float = 6.2 * speed_mult
 
@@ -257,6 +263,10 @@ func _commit_merge(move_cursor_to_dest: bool) -> void:
 		position.x = fx_pos.x
 		position.z = fx_pos.z
 		set_ring_color(_get_role_color())
+	if _is_ascended_visual:
+		trigger_psychic_beam(fx_pos)
+	else:
+		trigger_hand_dip()
 	incoming_cl.unreserve_all(self)
 	_moving_cluster = null
 	_target_cluster = null
@@ -279,7 +289,17 @@ func _clear_in_flight_physical_move() -> void:
 	_is_seeding_move = false
 
 
-## Modo Blink-Teleport: reemplaza el viaje físico continuo por saltos temporizados.
+func _step_ascended_orbit(dt: float) -> void:
+	_orbit_angle = wrapf(_orbit_angle + dt * 0.42, 0.0, TAU)
+	var half_t: Vector2 = GameState.get_table_dimensions() * 0.5
+	var rx: float = maxf(half_t.x - 1.4, 8.0)
+	var rz: float = maxf(half_t.y - 1.2, 6.0)
+	var goal := Vector3(cos(_orbit_angle) * rx, position.y, sin(_orbit_angle) * rz)
+	position.x = lerpf(position.x, goal.x, clampf(dt * 3.5, 0.0, 1.0))
+	position.z = lerpf(position.z, goal.z, clampf(dt * 3.5, 0.0, 1.0))
+
+
+## Modo Blink-Teleport ("Ascended Mind"): las manos orbitan el perímetro y mueven piezas con haces psíquicos.
 ## Por qué existe: con decenas de cursores y clasificadores moviendo clusters y rotando piezas
 ## en cada frame, el costo de transforms y el ruido visual se disparan; acá se libera cualquier
 ## reserva física previa y cada ciclo ejecuta el movimiento (o el fallo breve) de un tirón,
@@ -305,8 +325,7 @@ func _process_teleport_mode(dt: float, speed_mult: float) -> void:
 	if _is_seeding_move:
 		if _anchor_piece_in_moving.current_plate != null:
 			_anchor_piece_in_moving.current_plate.remove_piece(_anchor_piece_in_moving)
-		position.x = _goal_world_pos.x
-		position.z = _goal_world_pos.z
+		trigger_psychic_beam(_goal_world_pos)
 		board.move_cluster_to_world_pos(_moving_cluster, _anchor_piece_in_moving, _goal_world_pos)
 		_moving_cluster.set_rotation_around_pivot(0.0, _anchor_piece_in_moving.position, true)
 		_moving_cluster.unreserve_all(self)
@@ -316,7 +335,7 @@ func _process_teleport_mode(dt: float, speed_mult: float) -> void:
 		return
 
 	if _will_succeed and _target_cluster != null and not _target_cluster.pieces.is_empty():
-		_commit_merge(true)
+		_commit_merge(false)
 	else:
 		# Fallo instantáneo en teleport: destella rojo en el encastre y suelta el señuelo
 		position.x = _goal_world_pos.x

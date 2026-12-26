@@ -41,25 +41,6 @@ var _ticker_idx: int = 0
 var _portal_flash: ColorRect
 
 const TICKER_INTERVAL_SEC: float = 11.0
-const TICKER_LINES_EARLY: Array[String] = [
-	"You dump 50 cardboard pieces onto the felt. Half of them are upside down.",
-	"You swear you just saw that sky piece a second ago.",
-	"Corner pieces first. Civilization has rules.",
-	"The empty box base makes a surprisingly decent sorting tray.",
-]
-const TICKER_LINES_MID: Array[String] = [
-	"Your helpers are starting to argue over corner pieces...",
-	"Mano Fantasma #4 has discovered the joy of sorting by vibes.",
-	"Wikimedia Commons just sent you a thank-you card.",
-	"Your dining table is permanently repurposed for fine art.",
-	"Blink mode engaged. Walking across felt is so last century.",
-]
-const TICKER_LINES_COSMIC: Array[String] = [
-	"The void beneath the table hums with interlocking cardboard tabs.",
-	"Scientists confirm: everything is a jigsaw puzzle if you zoom out far enough.",
-	"Parallel tables in the Puzzleverse report record-breaking snap velocity.",
-	"1e20 pieces later, someone finally found the last edge piece.",
-]
 
 var _ref_overlay: PanelContainer
 var _ref_header: Control
@@ -544,7 +525,7 @@ func _build_flavor_ticker() -> void:
 
 	_ticker_lbl = Label.new()
 	_ticker_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_ticker_lbl.text = TICKER_LINES_EARLY[0]
+	_ticker_lbl.text = GameCatalog.TICKER_LINES_EARLY[0]
 	_ticker_lbl.add_theme_font_size_override("font_size", 11)
 	_ticker_lbl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.80, 0.92))
 	pill.add_child(_ticker_lbl)
@@ -560,11 +541,11 @@ func set_ticker_message(msg: String) -> void:
 func _cycle_flavor_ticker() -> void:
 	if _ticker_lbl == null:
 		return
-	var pool: Array[String] = TICKER_LINES_EARLY
+	var pool: Array[String] = GameCatalog.TICKER_LINES_EARLY
 	if GameState.is_void_era_unlocked():
-		pool = TICKER_LINES_COSMIC
+		pool = GameCatalog.TICKER_LINES_COSMIC
 	elif GameState.get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR) > 0 or GameState.puzzles_solved > 0:
-		pool = TICKER_LINES_MID
+		pool = GameCatalog.TICKER_LINES_MID
 	_ticker_idx = (_ticker_idx + 1) % pool.size()
 	_ticker_lbl.text = pool[_ticker_idx]
 
