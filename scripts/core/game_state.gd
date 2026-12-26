@@ -32,6 +32,14 @@ signal void_tables_changed()
 signal vows_changed()
 signal tutorial_completed_changed(completed: bool)
 signal achievement_unlocked(achievement_id: String)
+signal play_mode_changed(mode: int)
+signal frenzy_changed(remaining_sec: float)
+
+enum PlayMode {
+	MANUAL,    # 100% manual (automatización pausada)
+	HYBRID,    # Bots arman piezas normales, el jugador desbloquea piezas clave / bolsas
+	FULL_IDLE, # Automatización completa sin compuerta humana
+}
 
 enum PuzzleMode {
 	HANDS_ON = GameCatalog.PuzzleMode.HANDS_ON,       # Juego manual
@@ -49,6 +57,8 @@ var current_tier_index: int = 0  # Tier del próximo puzzle
 var unlocked_tier_max: int = 0
 var time_scale: float = 1.0
 var automation_paused: bool = false
+var play_mode: int = PlayMode.HYBRID
+var frenzy_remaining: float = 0.0
 var stop_at_one_left: bool = false
 
 var placed_pieces_current: int = 0
@@ -114,6 +124,11 @@ const ACHIEVEMENT_SPEED_BONUS_PER: float = 0.015  # +1.5% velocidad por cada log
 const HAND_MILESTONES: Array[int] = [25, 50, 100]
 const COLLECTION_MILESTONES: Array[int] = [10, 25, 50, 100, 153]
 
+const FRENZY_DURATION_SEC: float = 20.0
+const FRENZY_CREDIT_MULT: float = 4.0
+const FRENZY_SPEED_MULT: float = 1.5
+const KEYSTONE_INSTANT_MULT: float = 10.0
+
 
 func _ready() -> void:
 	_reset_cps_buckets()
@@ -122,6 +137,11 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_sim_clock += delta
+
+	if frenzy_remaining > 0.0 and time_scale > 0.0:
+		frenzy_remaining = maxf(frenzy_remaining - delta * time_scale, 0.0)
+		if frenzy_remaining <= 0.0:
+			frenzy_changed.emit(0.0)
 
 	if active_research_id.is_empty():
 		return
@@ -157,6 +177,8 @@ func reset_state() -> void:
 	unlocked_tier_max = 0
 	time_scale = 1.0
 	automation_paused = false
+	play_mode = PlayMode.HYBRID
+	frenzy_remaining = 0.0
 	stop_at_one_left = false
 	placed_pieces_current = 0
 	current_painting_id = ""
@@ -562,6 +584,9 @@ func perform_reincarnation() -> int:
 	unlocked_tier_max = 0
 	placed_pieces_current = 0
 	automation_paused = false
+	if play_mode == PlayMode.MANUAL:
+		play_mode = PlayMode.HYBRID
+	frenzy_remaining = 0.0
 	completed_research.clear()
 	active_research_id = ""
 	active_research_elapsed = 0.0
@@ -587,6 +612,8 @@ func perform_reincarnation() -> int:
 	void_tables_changed.emit()
 	credits_changed.emit(credits)
 	tier_changed.emit(0)
+	play_mode_changed.emit(play_mode)
+	frenzy_changed.emit(0.0)
 	check_achievements()
 	return gained
 
@@ -820,7 +847,8 @@ func get_piece_credit_value() -> BigNumber:
 	var prestige_mult: float = 1.0 + 0.50 * float(reincarnation_count)
 	var ach_mult: float = get_achievement_credit_multiplier()
 	var hand_ms_mult: float = get_hand_milestone_multiplier()
-	return BigNumber.from_float(base_val * gallery_mult * prestige_mult * ach_mult * hand_ms_mult).mul(appraisal_mult).floor_bn()
+	var frenzy_mult: float = FRENZY_CREDIT_MULT if is_frenzy_active() else 1.0
+	return BigNumber.from_float(base_val * gallery_mult * prestige_mult * ach_mult * hand_ms_mult * frenzy_mult).mul(appraisal_mult).floor_bn()
 
 
 func get_completion_bonus() -> BigNumber:
@@ -859,6 +887,8 @@ func get_agent_speed_multiplier() -> float:
 	if extra_hands > 0:
 		spd *= (1.0 + 0.04 * float(extra_hands))
 	spd *= get_achievement_speed_multiplier()
+	if is_frenzy_active():
+		spd *= FRENZY_SPEED_MULT
 	return spd
 
 
@@ -993,6 +1023,17 @@ func set_time_scale(scale_val: float) -> void:
 	time_scale_changed.emit(time_scale)
 
 
+## Cambia el modo de juego (`MANUAL`, `HYBRID`, `FULL_IDLE`) y sincroniza la pausa de automatización.
+func set_play_mode(mode: int) -> void:
+	var clamped: int = clampi(mode, PlayMode.MANUAL, PlayMode.FULL_IDLE)
+	var should_pause: bool = (clamped == PlayMode.MANUAL)
+	if play_mode == clamped and automation_paused == should_pause:
+		return
+	play_mode = clamped
+	set_automation_paused(should_pause)
+	play_mode_changed.emit(play_mode)
+
+
 func set_automation_paused(paused: bool) -> void:
 	if automation_paused == paused:
 		return
@@ -1001,7 +1042,29 @@ func set_automation_paused(paused: bool) -> void:
 		# evitar manipular desafíos
 		active_puzzle_vows.erase(GameCatalog.VowId.PURE_HAND)
 		vows_changed.emit()
+	if paused and play_mode != PlayMode.MANUAL:
+		play_mode = PlayMode.MANUAL
+		play_mode_changed.emit(play_mode)
+	elif (not paused) and play_mode == PlayMode.MANUAL:
+		play_mode = PlayMode.HYBRID
+		play_mode_changed.emit(play_mode)
 	automation_paused_changed.emit(automation_paused)
+
+
+## Devuelve `true` cuando el modo Híbrido exige intervención humana en piezas clave / bolsas.
+func is_hybrid_human_gate_active() -> bool:
+	return play_mode == PlayMode.HYBRID
+
+
+## Devuelve `true` mientras dure el Frenesí Dorado.
+func is_frenzy_active() -> bool:
+	return frenzy_remaining > 0.0
+
+
+## Activa o extiende el Frenesí Dorado por `duration` segundos y notifica a la UI.
+func trigger_golden_frenzy(duration: float = FRENZY_DURATION_SEC) -> void:
+	frenzy_remaining = maxf(frenzy_remaining, duration)
+	frenzy_changed.emit(frenzy_remaining)
 
 
 func set_stop_at_one_left(enabled: bool) -> void:

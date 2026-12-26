@@ -15,6 +15,8 @@ signal request_open_gallery()
 
 var _credits_lbl: Label
 var _cps_lbl: Label
+var _frenzy_lbl: Label
+var _frenzy_pulse_t: float = 0.0
 var _progress_lbl: Label
 var _epiphany_sep: VSeparator
 var _epiphany_top_lbl: Label
@@ -26,6 +28,9 @@ var _prev_tier_btn: Button
 var _next_tier_btn: Button
 var _highlight_btn: Button
 var _auto_row: HBoxContainer
+var _mode_manual_btn: Button
+var _mode_hybrid_btn: Button
+var _mode_idle_btn: Button
 var _stop_auto_btn: Button
 var _stop_one_left_btn: Button
 var _btn_pause: Button
@@ -96,7 +101,9 @@ func _ready() -> void:
 	GameState.puzzle_progress_changed.connect(func(_p, _t): _counters_dirty = true)
 	GameState.time_scale_changed.connect(_on_time_scale_changed)
 	GameState.automation_paused_changed.connect(func(_p): _refresh_automation_buttons())
+	GameState.play_mode_changed.connect(func(_m): _refresh_automation_buttons())
 	GameState.stop_at_one_left_changed.connect(func(_e): _refresh_automation_buttons())
+	GameState.frenzy_changed.connect(func(_r): _refresh_frenzy_label())
 	GameState.tier_changed.connect(func(_i): _refresh_counters())
 	GameState.tier_unlocked.connect(func(_m): _refresh_counters())
 	GameState.gallery_updated.connect(func(_n): _refresh_counters())
@@ -114,10 +121,11 @@ func _ready() -> void:
 
 	_refresh_counters()
 	_refresh_automation_buttons()
+	_refresh_frenzy_label()
 	_on_time_scale_changed(GameState.time_scale)
 
 
-## Aplica throttling al refresco de contadores (`COUNTER_THROTTLE_SEC`) y al Cr/s (cada 0.25s) para mantener fluido el framerate en endgame.
+## Aplica throttling al refresco de contadores (`COUNTER_THROTTLE_SEC`), al Cr/s / Frenzy (cada 0.25s) y pulsa el badge dorado mientras Frenzy está activo.
 func _process(delta: float) -> void:
 	if _counters_dirty:
 		_counters_accum += delta
@@ -129,6 +137,11 @@ func _process(delta: float) -> void:
 	if _cps_refresh_accum >= 0.25:
 		_cps_refresh_accum = 0.0
 		_refresh_cps_label()
+		_refresh_frenzy_label()
+	if _frenzy_lbl != null and _frenzy_lbl.visible:
+		_frenzy_pulse_t += delta
+		var wave: float = 0.5 + 0.5 * sin(_frenzy_pulse_t * 6.0)
+		_frenzy_lbl.modulate = Color(1.0, 0.86 + 0.14 * wave, 0.45 + 0.45 * wave, 0.80 + 0.20 * wave)
 	if _ticker_lbl != null:
 		_ticker_timer += delta
 		if _ticker_timer >= TICKER_INTERVAL_SEC:
@@ -234,6 +247,15 @@ func _build_top_credits_bar() -> void:
 	_cps_lbl.add_theme_color_override("font_color", Color(0.68, 0.92, 0.72))
 	hb.add_child(_cps_lbl)
 
+	_frenzy_lbl = Label.new()
+	_frenzy_lbl.text = ""
+	_frenzy_lbl.visible = false
+	_frenzy_lbl.add_theme_font_size_override("font_size", 14)
+	_frenzy_lbl.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25))
+	_frenzy_lbl.add_theme_color_override("font_outline_color", Color(0.18, 0.10, 0.02, 0.95))
+	_frenzy_lbl.add_theme_constant_override("outline_size", 3)
+	hb.add_child(_frenzy_lbl)
+
 	hb.add_child(VSeparator.new())
 
 	_progress_lbl = Label.new()
@@ -314,13 +336,27 @@ func _build_bottom_dock() -> void:
 	top_row.add_child(cam_btn)
 
 	_auto_row = HBoxContainer.new()
-	_auto_row.add_theme_constant_override("separation", 5)
+	_auto_row.add_theme_constant_override("separation", 6)
 	_auto_row.visible = false
 	top_row.add_child(_auto_row)
 
-	_stop_auto_btn = _make_pill("Stop Automation", Color(0.14, 0.17, 0.20), 11)
-	_stop_auto_btn.pressed.connect(func(): GameState.set_automation_paused(not GameState.automation_paused))
-	_auto_row.add_child(_stop_auto_btn)
+	var mode_seg := HBoxContainer.new()
+	mode_seg.add_theme_constant_override("separation", 2)
+	_auto_row.add_child(mode_seg)
+
+	_mode_manual_btn = _make_pill("Manual", Color(0.14, 0.17, 0.20), 11)
+	_mode_manual_btn.pressed.connect(func(): GameState.set_play_mode(GameState.PlayMode.MANUAL))
+	mode_seg.add_child(_mode_manual_btn)
+	# Alias de compatibilidad para código o tests existentes que referencian `_stop_auto_btn`.
+	_stop_auto_btn = _mode_manual_btn
+
+	_mode_hybrid_btn = _make_pill("Hybrid", Color(0.14, 0.17, 0.20), 11)
+	_mode_hybrid_btn.pressed.connect(func(): GameState.set_play_mode(GameState.PlayMode.HYBRID))
+	mode_seg.add_child(_mode_hybrid_btn)
+
+	_mode_idle_btn = _make_pill("Full Idle", Color(0.14, 0.17, 0.20), 11)
+	_mode_idle_btn.pressed.connect(func(): GameState.set_play_mode(GameState.PlayMode.FULL_IDLE))
+	mode_seg.add_child(_mode_idle_btn)
 
 	_stop_one_left_btn = _make_pill("Stop at 1 Left: OFF", Color(0.14, 0.17, 0.20), 11)
 	_stop_one_left_btn.pressed.connect(func(): GameState.set_stop_at_one_left(not GameState.stop_at_one_left))
@@ -757,7 +793,7 @@ func _on_time_scale_changed(scale_val: float) -> void:
 	_set_pill_color(_btn_fast, Color(0.42, 0.34, 0.16) if scale_val > 1.5 else Color(0.12, 0.16, 0.19), scale_val > 1.5)
 
 
-## Muestra los botones de pausa de helpers y "Stop at 1 Left" solo cuando ya compraste al menos una mejora de automatización.
+## Muestra el selector de modo (`Manual | Hybrid | Full Idle`) y "Stop at 1 Left" solo cuando ya compraste al menos una mejora de automatización.
 func _refresh_automation_buttons() -> void:
 	var has_auto: bool = (
 		GameState.get_upgrade_level("auto_cursor")
@@ -767,14 +803,35 @@ func _refresh_automation_buttons() -> void:
 	) > 0
 	if _auto_row != null:
 		_auto_row.visible = has_auto
-	if _stop_auto_btn != null:
-		var paused: bool = GameState.automation_paused
-		_stop_auto_btn.text = "Manual Mode (Helpers OFF)" if paused else "Stop Automation"
-		_set_pill_color(_stop_auto_btn, Color(0.50, 0.16, 0.18) if paused else Color(0.12, 0.17, 0.20), paused)
+	var mode: int = GameState.play_mode
+	var inactive_col := Color(0.12, 0.17, 0.20)
+	if _mode_manual_btn != null:
+		var is_manual: bool = (mode == GameState.PlayMode.MANUAL)
+		_set_pill_color(_mode_manual_btn, Color(0.50, 0.16, 0.18) if is_manual else inactive_col, is_manual)
+	if _mode_hybrid_btn != null:
+		var is_hybrid: bool = (mode == GameState.PlayMode.HYBRID)
+		_set_pill_color(_mode_hybrid_btn, Color(0.42, 0.34, 0.14) if is_hybrid else inactive_col, is_hybrid)
+	if _mode_idle_btn != null:
+		var is_idle: bool = (mode == GameState.PlayMode.FULL_IDLE)
+		_set_pill_color(_mode_idle_btn, Color(0.30, 0.20, 0.46) if is_idle else inactive_col, is_idle)
 	if _stop_one_left_btn != null:
 		var one_left: bool = GameState.stop_at_one_left
 		_stop_one_left_btn.text = "Stop at 1 Left: ON" if one_left else "Stop at 1 Left: OFF"
-		_set_pill_color(_stop_one_left_btn, Color(0.18, 0.38, 0.30) if one_left else Color(0.12, 0.17, 0.20), one_left)
+		_set_pill_color(_stop_one_left_btn, Color(0.18, 0.38, 0.30) if one_left else inactive_col, one_left)
+
+
+## Actualiza la insignia dorada de Frenzy en la barra superior según si el multiplicador x4 sigue activo.
+func _refresh_frenzy_label() -> void:
+	if _frenzy_lbl == null:
+		return
+	if GameState.is_frenzy_active():
+		var secs: int = maxi(1, ceili(GameState.frenzy_remaining))
+		_frenzy_lbl.text = "⚡ FRENZY x4 (%ds)" % secs
+		_frenzy_lbl.visible = true
+	else:
+		_frenzy_lbl.visible = false
+		_frenzy_lbl.modulate = Color.WHITE
+		_frenzy_pulse_t = 0.0
 
 
 ## Actualiza contadores y muestra el cartel de cuadro completado, destacando si se selló un Master-Piece bajo votos activos.

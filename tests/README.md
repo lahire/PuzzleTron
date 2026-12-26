@@ -1,6 +1,6 @@
 # `tests/` — Suite de Pruebas Headless (*Smoke Tests*)
 
-Suite automatizada pensada para ejecutarse en modo *headless* (`make test`) y detectar regresiones críticas de geometría, economía, agentes, UI y guardado en segundos.
+Suite automatizada pensada para ejecutarse en modo *headless* (`make test`) y detectar regresiones críticas de geometría, economía, agentes, UI y guardado en segundos (**195 aserciones** en total).
 
 ## Responsabilidad y archivos
 
@@ -15,7 +15,7 @@ Suite automatizada pensada para ejecutarse en modo *headless* (`make test`) y de
 2. **`_test_draradech_meshes`:** Topología de `300` piezas (`20x15`), 2 superficies por `ArrayMesh` y *winding* horario correcto para caras `+Y`.
 3. **`_test_painting_library_no_repeat`:** Carga local de `>= 100` pinturas y regla de no repetición en 10 obras seguidas.
 4. **`_test_main_scene_full_loop`:** Instancia `res://scenes/main.tscn` completa y valida `SfxSynth.muted == true`, `PuzzleBox`, doble clic sobre el box proyectado con `cam.unproject_position()`, overlay de referencia, volteo/rotación/encastre, `SortingPlate`, `AgentManager` (incluyendo *Blink-Teleport*), tablero de `1000` piezas, límites de mesa, desafíos (`blind_canvas`, `pure_hand`, `shadow_spread`), mejoras instantáneas, cosméticos, Ascenso (con bloqueo anti-spam) y `HallManager`.
-5. **`_test_tutorial_and_trackpad_ux`:** Verifica `TutorialOverlay` (altura compacta, pasos 1→4 con `0/3` flips y cierre al abrir la tienda), rotación con `R`, preservación de rotación en bandejas, activación estricta de Blink por velocidad, reparto de `PieceFlipper` en Blink, botón clickeable `ENTER THE PUZZLEVERSE!`, compra en bloque (`10x`), asistentes sin tope + límite visual 3D (`24`), logros + buff pasivo y toasts en el HUD.
+5. **`_test_tutorial_and_trackpad_ux`:** Verifica `TutorialOverlay` (altura compacta, pasos 1→4 con `0/3` flips y cierre al abrir la tienda), rotación con `R`, preservación de rotación en bandejas, activación estricta de Blink por velocidad, reparto de `PieceFlipper` en Blink, botón clickeable `ENTER THE PUZZLEVERSE!`, y toda la batería de **Fase 3A/3B/3C/3D**: compra en bloque (`10x` / `Max`), asistentes sin tope + límite visual 3D (`24`), mejoras instantáneas, logros + buff pasivo y toasts en el HUD, texturas e íconos de `UiTheme`, hitos `25+` manos (`2×`), *flavor ticker*, bono `+25%` de Galería, ritual *Hold-to-Ascend* de `1s` + portal, nombres cortos de tiers, niebla progresiva `VoidFog` + modo *Cozy*, manos 3D ascendidas en Blink, piezas *Keystone*, `4–6` *Macro-Bags* (`2×2` / `3×2`), *Golden Frenzy* (`⚡ FRENZY x4`) y selector de 3 modos (`Manual | Hybrid | Full Idle`).
 6. **`_test_save_manager_roundtrip`:** Serialización y deserialización completa de `SaveManager` (incluyendo `tutorial_completed`, `current_painting_id`, `total_pieces_connected` y `unlocked_achievements`).
 
 ## Decisiones de diseño ("¿Por qué así y no de la forma obvia?")
@@ -27,6 +27,13 @@ Suite automatizada pensada para ejecutarse en modo *headless* (`make test`) y de
 
 - **No olvidar `await` donde hay físicas:** Las pruebas que usan `unproject_position` o colisiones esperan `physics_frame` antes de simular eventos en `board._unhandled_input(ev)`.
 - **Estado mutado entre sub-tests:** Si agregás un nuevo caso dentro de `_test_main_scene_full_loop()`, recordá que comparte escena y `GameState` con los anteriores.
+
+## Cómo agregar un nuevo test
+
+1. Creá una función `func _test_mi_feature() -> void:` en [`smoke_test.gd`](smoke_test.gd) (o `await` si instancia escenas/espera frames) y llamala desde `_ready()`.
+2. Empezá reiniciando el estado con `GameState.reset_state()` para no depender de pruebas previas; si instanciás nodos o `main.tscn`, esperá `await get_tree().process_frame` y liberalos al terminar (`queue_free()` / `free()`).
+3. Validá cada condición con `_assert(condicion, "Etiqueta: descripción clara")`.
+4. Ejecutá `make test` en `PuzzleTron/` (corre `godot --headless --path . res://tests/smoke_test.tscn`) y confirmá `=== ALL TESTS PASSED ===`.
 
 ## Referencias verificadas
 

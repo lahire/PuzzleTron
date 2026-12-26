@@ -22,13 +22,19 @@ Aquí vive toda la simulación física y espacial del rompecabezas en 3D: desde 
 - **`ArrayMesh` + 2 `ShaderMaterial` compartidos en vez de 1.000 `Sprite3D`:** Con 1.000 piezas en pantalla, usar `Sprite3D` o materiales únicos dispararía *draw calls* y texturas duplicadas. En su lugar, `PuzzleBoard` crea solo `_shared_piece_mat` y `_shared_back_mat`, y cada `PuzzlePiece` actualiza únicamente el `instance uniform vec4 piece_state`. Además, las piezas llaman `set_process(false)` en reposo (`wake_animation()` las reactiva).
 - **K-means++ sobre el cuadro real:** Clasificar piezas por matiz fijo falla en cuadros tenebristas como Rembrandt (todo cae en "oscuro" o "piel"). `_cluster_painting_colors` adapta los 6 centroides a la paleta real de cada pintura.
 - **Separar `build()` y `resize()` en `TableFurniture`:** Permite ampliar la mesa al investigar `table_ext_1` o `table_ext_2` sin destruir ni regenerar el árbol de nodos.
-- **Anclaje suave del clúster principal (`main_blob`):** El tablero mantiene el grupo más grande cerca de `STARTER_ANCHOR`, pero cede el control (`main_blob_player_anchored`) apenas el jugador lo mueve.
+- **Anclaje suave del clúster principal (`main_blob`) y *Macro-Bags*:** En puzzles chicos (`Mini 50`, `Sobremesa 100`) el tablero genera 1–2 piezas *Keystone* doradas que los bots omiten en modo `HYBRID`. A partir de `XL-Grip 300` (4 bolsas `2×2`) y `Club 750` hasta `Universo 1e20` (6 bolsas `3×2`), los ayudantes arman cada bolsa por separado en su zona y las dejan listas a ángulos de 45° para que el humano las gire con `R` y las encastre.
 
 ## Trampas comunes / Red Flags
 
 - **Winding horario en Godot 4:** Con `cull_back`, la cara superior `+Y` exige orden horario visto desde arriba: `(v1 - v0).cross(v2 - v0).y < 0`. `JigsawMeshBuilder` corrige triángulos invertidos tras triangular.
 - **Signo de rotación en plano XZ:** En Godot, `Vector2.rotated(+theta)` equivale a `rotation.y = -theta` (`PuzzlePiece.set_rotation_rad_immediate`).
 - **Pestaña `3D` vs. `Game` en el editor:** `TableFurniture` se genera por código en `_ready()`; en la pestaña `3D` la escena se ve vacía hasta ejecutar el juego o inspeccionar el árbol `Remote`.
+
+## Cómo agregar cosas nuevas
+
+- **Ajustar cantidad de *Keystones* o grilla de *Macro-Bags*:** En `PuzzleBoard.start_new_puzzle()`, ajustá `_bag_cols` y `_bag_rows` según `GameState.active_tier_index` (`1×1` activa *Keystones*, `>1` activa *Macro-Bags* con `keystone_count` en el bloque `not is_macro_bag_mode()`). Si cambiás la grilla, `PuzzleBoard.get_bag_zone_pos()` redistribuye las zonas de estacionamiento sobre el paño automáticamente (ajustando `step_x`/`step_z` si necesitás más aire).
+- **Agregar un nuevo objeto interactivo en la mesa:** Creale un `Area3D` con un `CollisionShape3D` en una capa libre (ya están ocupadas `2` piezas, `4` bandejas/`SortingPlate` y `8` tapa `PuzzleBox`, así que la siguiente libre es `16`) y guardá una referencia con `area.set_meta("mi_objeto", self)`. Luego agregá un helper `_raycast_<objeto>(screen_pos)` en `PuzzleBoard` usando `PhysicsRayQueryParameters3D.create(from, to, 16)` con `collide_with_areas = true` y chequeo `has_meta("mi_objeto")`.
+- **Agregar una nueva etapa visual al `VoidFog`:** Sumá el umbral de `GameState.reincarnation_count` en `VoidFog.get_warp_stage()` (devuelve un `float` entre `0.0` y `1.0` pasado al uniform `warp_stage`) y mezclá el nuevo color o remolino dentro de `shaders/void_warp.gdshader` con `smoothstep(...)` sobre `warp_stage` (recordando usar `edge0 < edge1` por compatibilidad WebGL2).
 
 ## Referencias verificadas
 

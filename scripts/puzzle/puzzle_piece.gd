@@ -25,6 +25,9 @@ var is_hovered: bool = false
 var reserved_by: Node = null
 var current_plate: SortingPlate = null
 var is_sorted_in_pile: bool = false
+var is_keystone: bool = false
+var bag_id: int = 0
+var golden_glow: float = 0.0
 var cluster: PuzzleCluster = null
 var neighbors: Array[PuzzlePiece] = []
 
@@ -129,6 +132,12 @@ func trigger_snap_flash() -> void:
 	wake_animation()
 
 
+## Ajusta la intensidad del brillo dorado (pieza clave / bolsa) y actualiza el uniforme del shader.
+func set_golden_glow(val: float) -> void:
+	golden_glow = clampf(val, 0.0, 1.0)
+	_push_state_uniform()
+
+
 ## Alterna entre cara arriba y cara abajo con animación de giro.
 ## Devuelve `true` si realmente inició el giro (OJO: `is_face_down` recién cambia a mitad de la animación en `_process`).
 ## Si la pieza ya está pegada a un cluster de 2+, bloquea darla vuelta boca abajo.
@@ -230,7 +239,7 @@ func _push_state_uniform() -> void:
 				_hover_val,
 				_flash_val,
 				1.0 if current_plate != null else 0.0,
-				0.0
+				golden_glow
 			)
 		)
 
