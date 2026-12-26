@@ -916,6 +916,26 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	_assert(GameState.is_achievement_unlocked(GameCatalog.AchievementId.FIRST_HELPER) and GameState.is_achievement_unlocked(GameCatalog.AchievementId.HANDS_10) and GameState.is_achievement_unlocked(GameCatalog.AchievementId.FIRST_UPGRADE), "Fase 3: Los logros se desbloquean automáticamente al cumplir hitos")
 	_assert(GameState.get_achievement_credit_multiplier() > 1.0 and GameState.get_achievement_speed_multiplier() > 1.0, "Fase 3: Los logros desbloqueados otorgan buff pasivo global de Créditos y velocidad")
 	_assert(hud._ach_toast_box.get_child_count() > 0, "Fase 3: Desbloquear logros muestra tarjetas de notificación no bloqueantes en el HUD")
+	var all_icons_ok: bool = UiTheme.get_texture("panel_wood_frame.png") != null
+	var trophy_tex: Texture2D = UiTheme.get_texture("icon_trophy.png")
+	for uid in GameCatalog.UPGRADE_ORDER:
+		var utex: Texture2D = UiTheme.get_upgrade_icon(uid)
+		if utex == null or utex == trophy_tex:
+			all_icons_ok = false
+			break
+	_assert(all_icons_ok, "Fase 3B: UiTheme carga las texturas 9-slice y los 10 íconos 64x64 propios de cada mejora en assets/ui/")
+	_assert(absf(GameState.get_hand_milestone_multiplier() - 2.0) < 0.001, "Fase 3B (P6): Alcanzar 25+ Mano Fantasma otorga el multiplicador de hito 2x")
+	_assert(hud._ticker_lbl != null and not hud._ticker_lbl.text.is_empty(), "Fase 3B (P4): El HUD muestra la franja de frases ambientales (flavor ticker)")
+	for ci in range(10):
+		GameState.solved_paintings["col_test_%d" % ci] = {"solve_count": 1, "best_pieces": 50, "masterpiece_seals": 0}
+	_assert(absf(GameState.get_gallery_collection_bonus_multiplier() - 1.25) < 0.001, "Fase 3B (P7): Completar 10 pinturas activa el bono de colección +25% en Galería")
+	# Verificar ritual Hold-to-Ascend de 1s + flash de portal + rumble de cámara
+	GameState.has_conquered_1000 = true
+	GameState.reincarnation_count = 0
+	shop._select_tab("skills")
+	shop._on_ascend_button_down()
+	shop._process(1.05)
+	_assert(GameState.reincarnation_count == 1 and hud._portal_flash.visible, "Fase 3B (P5): Mantener 1s 'Hold to Ascend' ejecuta el Ascenso y dispara el destello de portal")
 
 	main_inst.queue_free()
 	await get_tree().process_frame

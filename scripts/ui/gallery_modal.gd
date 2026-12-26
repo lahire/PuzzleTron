@@ -12,6 +12,7 @@ var _library: PaintingLibrary
 var _backdrop: ColorRect
 var _panel: PanelContainer
 var _count_lbl: Label
+var _milestone_lbl: Label
 var _grid: GridContainer
 var _filter_all_btn: Button
 var _filter_solved_btn: Button
@@ -123,8 +124,12 @@ func _build_ui() -> void:
 	note.add_theme_color_override("font_color", Color(0.64, 0.74, 0.76))
 	vb.add_child(note)
 
-	var sep := HSeparator.new()
-	vb.add_child(sep)
+	_milestone_lbl = Label.new()
+	_milestone_lbl.add_theme_font_size_override("font_size", 12)
+	_milestone_lbl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.44))
+	vb.add_child(_milestone_lbl)
+
+	vb.add_child(UiTheme.make_wood_divider())
 
 	var scroll := ScrollContainer.new()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -156,6 +161,17 @@ func _rebuild_grid() -> void:
 		_count_lbl.text = "%d / %d Unlocked  ·  ★ %d Challenge Stars" % [unlocked, total, seals_total]
 	else:
 		_count_lbl.text = "%d / %d Unlocked" % [unlocked, total]
+
+	if _milestone_lbl != null:
+		var parts: PackedStringArray = []
+		for cp in GameState.COLLECTION_MILESTONES:
+			parts.append(("✓%d" % cp) if unlocked >= cp else ("%d" % cp))
+		var bonus_pct: int = int(round((GameState.get_gallery_collection_bonus_multiplier() - 1.0) * 100.0))
+		_milestone_lbl.text = "Collection Checkpoints (+25%% each): %s   |   Active Bonus: +%d%% (Total Gallery: x%.2f)" % [
+			"  ·  ".join(parts),
+			bonus_pct,
+			GameState.get_gallery_credit_multiplier(),
+		]
 
 	_style_btn(_filter_all_btn, Color(0.16, 0.34, 0.36) if not _show_solved_only else Color(0.11, 0.16, 0.19), not _show_solved_only)
 	_style_btn(_filter_solved_btn, Color(0.16, 0.34, 0.36) if _show_solved_only else Color(0.11, 0.16, 0.19), _show_solved_only)

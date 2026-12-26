@@ -16,6 +16,9 @@ const REFRESH_THROTTLE_SEC: float = 0.16
 var _is_open: bool = true
 var _active_tab: String = "shop"
 var _buy_qty: int = 1 # 1, 10, 100 o -1 (Max)
+var _ascend_holding: bool = false
+var _ascend_hold_sec: float = 0.0
+const ASCEND_HOLD_DURATION: float = 1.0
 var _reincarnate_confirm: bool = false
 var _reset_save_confirm: bool = false
 var _dirty: bool = false
@@ -53,6 +56,7 @@ var _research_cards: Dictionary = {}
 var _epiphany_lbl: Label
 var _reincarnate_info_lbl: Label
 var _reincarnate_btn: Button
+var _ascend_fill_rect: ColorRect
 var _skill_cards: Dictionary = {}
 
 # Referencias de la pestaña Trophies (Logros + Buff pasivo)
@@ -88,6 +92,7 @@ func _ready() -> void:
 	GameState.vows_changed.connect(func(): refresh_all())
 	GameState.prestige_updated.connect(func(): refresh_all())
 	GameState.reincarnated.connect(func(_c, _e):
+		_cancel_ascend_hold()
 		_reincarnate_confirm = false
 		refresh_all()
 	)
@@ -101,8 +106,26 @@ func _ready() -> void:
 	refresh_all()
 
 
-## Aplica throttling a los refrescos marcados como sucios (`_dirty`) para evitar re-estilizar botones en cada frame.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_cancel_ascend_hold()
+
+
+## Aplica throttling a los refrescos marcados como sucios (`_dirty`) y avanza el ritual "Hold to Ascend" de 1s.
 func _process(delta: float) -> void:
+	if _ascend_holding:
+		if not GameState.can_reincarnate() or _active_tab != "skills" or not _reincarnate_btn.is_visible_in_tree():
+			_cancel_ascend_hold()
+		else:
+			_ascend_hold_sec += delta
+			var ratio: float = clampf(_ascend_hold_sec / ASCEND_HOLD_DURATION, 0.0, 1.0)
+			if _ascend_fill_rect != null:
+				_ascend_fill_rect.anchor_right = ratio
+				_ascend_fill_rect.visible = true
+			if _ascend_hold_sec >= ASCEND_HOLD_DURATION:
+				_cancel_ascend_hold()
+				GameState.perform_reincarnation()
+
 	if not _dirty:
 		return
 	_refresh_accum += delta
@@ -110,6 +133,14 @@ func _process(delta: float) -> void:
 		_refresh_accum = 0.0
 		_dirty = false
 		refresh_all()
+
+
+func _cancel_ascend_hold() -> void:
+	_ascend_holding = false
+	_ascend_hold_sec = 0.0
+	if _ascend_fill_rect != null:
+		_ascend_fill_rect.anchor_right = 0.0
+		_ascend_fill_rect.visible = false
 
 
 func _mark_dirty() -> void:
@@ -128,13 +159,7 @@ func _build_ui() -> void:
 	_panel.offset_top = 12.0
 	_panel.offset_bottom = -92.0
 
-	var bg := StyleBoxFlat.new()
-	bg.bg_color = Color(0.048, 0.072, 0.084, 0.95)
-	bg.border_color = Color(0.36, 0.30, 0.20, 0.92)
-	bg.set_border_width_all(1)
-	bg.set_corner_radius_all(4)
-	bg.set_content_margin_all(11)
-	_panel.add_theme_stylebox_override("panel", bg)
+	_panel.add_theme_stylebox_override("panel", UiTheme.make_panel_style("panel_wood_frame.png", 12.0, 12.0))
 	add_child(_panel)
 
 	var vbox := VBoxContainer.new()
@@ -185,7 +210,7 @@ func _build_ui() -> void:
 	_stats_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	vbox.add_child(_stats_label)
 
-	vbox.add_child(HSeparator.new())
+	vbox.add_child(UiTheme.make_wood_divider())
 
 	# Construye las 5 páginas scrolleables de entrada y luego solo alterna `visible` al cambiar de pestaña.
 	_tab_containers["shop"] = _build_shop_tab()
@@ -502,12 +527,24 @@ func _build_skills_tab() -> Control:
 	avb.add_child(_reincarnate_info_lbl)
 
 	_reincarnate_btn = Button.new()
-	_reincarnate_btn.custom_minimum_size = Vector2(0, 32)
+	_reincarnate_btn.custom_minimum_size = Vector2(0, 34)
 	_reincarnate_btn.focus_mode = Control.FOCUS_NONE
 	_reincarnate_btn.clip_text = true
 	_reincarnate_btn.add_theme_font_size_override("font_size", 12)
-	_reincarnate_btn.pressed.connect(_on_reincarnate_pressed)
+	_reincarnate_btn.button_down.connect(_on_ascend_button_down)
+	_reincarnate_btn.button_up.connect(_cancel_ascend_hold)
 	avb.add_child(_reincarnate_btn)
+
+	# Barra de llenado embebida dentro del botón para el ritual "Hold to Ascend" (inspirado en A Dark Room).
+	_ascend_fill_rect = ColorRect.new()
+	_ascend_fill_rect.anchor_left = 0.0
+	_ascend_fill_rect.anchor_right = 0.0
+	_ascend_fill_rect.anchor_top = 0.0
+	_ascend_fill_rect.anchor_bottom = 1.0
+	_ascend_fill_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ascend_fill_rect.color = Color(0.92, 0.72, 1.0, 0.38)
+	_ascend_fill_rect.visible = false
+	_reincarnate_btn.add_child(_ascend_fill_rect)
 
 	for sid in GameState.SKILL_ORDER:
 		var def: Dictionary = GameState.SKILL_DEFS[sid]
@@ -735,41 +772,38 @@ func _build_style_tab() -> Control:
 
 func _make_card_panel(accent: Color) -> PanelContainer:
 	var card := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.075, 0.112, 0.128, 0.96)
-	sb.border_color = Color(accent.r, accent.g, accent.b, 0.50)
-	sb.border_width_left = 4
-	sb.border_width_top = 1
-	sb.border_width_right = 1
-	sb.border_width_bottom = 1
-	sb.set_corner_radius_all(3)
-	sb.set_content_margin_all(8)
-	card.add_theme_stylebox_override("panel", sb)
+	# Tinta sutil del acento sobre la tarjeta texturizada de pizarra (`assets/ui/card_slate_bg.png`).
+	var tint: Color = Color(1.0, 1.0, 1.0, 1.0).lerp(accent.lightened(0.25), 0.14)
+	card.add_theme_stylebox_override("panel", UiTheme.make_panel_style("card_slate_bg.png", 8.0, 8.0, tint))
 	return card
 
 
 ## Construye la tarjeta destacada para comprar la licencia del siguiente tamaño de puzzle (o mostrar el tope de acto).
 func _build_tier_unlock_card() -> PanelContainer:
 	var card := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.10, 0.095, 0.065, 0.96)
-	sb.border_color = Color(0.92, 0.76, 0.32, 0.85)
-	sb.border_width_left = 4
-	sb.border_width_top = 1
-	sb.border_width_right = 1
-	sb.border_width_bottom = 1
-	sb.set_corner_radius_all(3)
-	sb.set_content_margin_all(9)
-	card.add_theme_stylebox_override("panel", sb)
+	card.add_theme_stylebox_override("panel", UiTheme.make_panel_style("card_gold_bg.png", 8.0, 9.0))
 
 	var vb := VBoxContainer.new()
 	vb.add_theme_constant_override("separation", 5)
 	card.add_child(vb)
 
+	var hdr_row := HBoxContainer.new()
+	hdr_row.add_theme_constant_override("separation", 8)
+	vb.add_child(hdr_row)
+
+	var p_icon := TextureRect.new()
+	p_icon.texture = UiTheme.get_texture("icon_puzzleverse.png")
+	p_icon.visible = p_icon.texture != null
+	p_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	p_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	p_icon.custom_minimum_size = Vector2(28, 28)
+	hdr_row.add_child(p_icon)
+
 	_tier_title_lbl = Label.new()
+	_tier_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tier_title_lbl.add_theme_font_size_override("font_size", 14)
 	_tier_title_lbl.add_theme_color_override("font_color", Color(0.98, 0.86, 0.44))
-	vb.add_child(_tier_title_lbl)
+	hdr_row.add_child(_tier_title_lbl)
 
 	_tier_desc_lbl = Label.new()
 	_tier_desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -787,7 +821,7 @@ func _build_tier_unlock_card() -> PanelContainer:
 	return card
 
 
-## Crea la tarjeta de una mejora de tienda y guarda sus referencias en `_cards` para actualizarla sin recrear nodos.
+## Crea la tarjeta de una mejora de tienda con su ícono 64x64 editable (`assets/ui/icon_<id>.png`) y guarda referencias en `_cards`.
 func _build_upgrade_card(id: String) -> Control:
 	var def: Dictionary = GameState.UPGRADE_DEFS[id]
 	var accent: Color = def["accent"]
@@ -798,30 +832,52 @@ func _build_upgrade_card(id: String) -> Control:
 	card.add_child(vb)
 
 	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 8)
 	vb.add_child(top_row)
+
+	var icon_box := PanelContainer.new()
+	icon_box.add_theme_stylebox_override("panel", UiTheme.make_panel_style("icon_frame.png", 6.0, 3.0))
+	var icon_rect := TextureRect.new()
+	icon_rect.texture = UiTheme.get_upgrade_icon(id)
+	icon_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon_rect.custom_minimum_size = Vector2(36, 36)
+	icon_box.add_child(icon_rect)
+	icon_box.visible = icon_rect.texture != null
+	top_row.add_child(icon_box)
+
+	var title_col := VBoxContainer.new()
+	title_col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_col.add_theme_constant_override("separation", 1)
+	top_row.add_child(title_col)
+
+	var name_row := HBoxContainer.new()
+	title_col.add_child(name_row)
 
 	var name_lbl := Label.new()
 	name_lbl.text = str(def["title"])
 	name_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name_lbl.add_theme_font_size_override("font_size", 14)
 	name_lbl.add_theme_color_override("font_color", Color(0.94, 0.94, 0.90))
-	top_row.add_child(name_lbl)
+	name_row.add_child(name_lbl)
 
 	var lvl_lbl := Label.new()
 	lvl_lbl.add_theme_font_size_override("font_size", 12)
 	lvl_lbl.add_theme_color_override("font_color", accent.lightened(0.2))
-	top_row.add_child(lvl_lbl)
+	name_row.add_child(lvl_lbl)
 
 	var desc_lbl := Label.new()
 	desc_lbl.text = str(def["desc"])
 	desc_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_lbl.add_theme_font_size_override("font_size", 11)
 	desc_lbl.add_theme_color_override("font_color", Color(0.68, 0.76, 0.78))
-	vb.add_child(desc_lbl)
+	title_col.add_child(desc_lbl)
 
 	var buy_btn := Button.new()
 	buy_btn.custom_minimum_size = Vector2(0, 29)
 	buy_btn.focus_mode = Control.FOCUS_NONE
+	buy_btn.clip_text = true
+	buy_btn.add_theme_font_size_override("font_size", 12)
 	buy_btn.pressed.connect(func(): _on_buy_pressed(id))
 	vb.add_child(buy_btn)
 
@@ -856,6 +912,7 @@ func _make_flat_button(text_str: String, bg_col: Color) -> Button:
 ## Cambia la pestaña activa, limpia confirmaciones pendientes para evitar clics accidentales y refresca solo la pestaña visible.
 func _select_tab(tid: String) -> void:
 	_active_tab = tid
+	_cancel_ascend_hold()
 	_reincarnate_confirm = false
 	_reset_save_confirm = false
 	for k in _tab_containers.keys():
@@ -885,14 +942,37 @@ func _refresh_tab_bar() -> void:
 		for k in _tab_containers.keys():
 			(_tab_containers[k] as Control).visible = (k == "shop")
 
+	# Pips de disponibilidad en pestañas para no tener que entrar a revisar manualmente si hay algo comprable.
+	var shop_can_buy: bool = GameState.can_afford_next_tier()
+	if not shop_can_buy:
+		for uid in GameState.UPGRADE_ORDER:
+			if GameState.can_afford(uid):
+				shop_can_buy = true
+				break
+	(_tab_buttons["shop"] as Button).text = "Shop ●" if (shop_can_buy and _active_tab != "shop") else "Shop"
+
 	var res_btn: Button = _tab_buttons["research"]
+	var res_can_buy: bool = false
+	for rid in GameState.RESEARCH_ORDER:
+		if GameState.can_start_research(rid):
+			res_can_buy = true
+			break
 	var vow_cnt: int = GameState.get_intact_vow_count()
-	if not GameState.active_research_id.is_empty():
+	if res_can_buy and _active_tab != "research":
 		res_btn.text = "Research ●"
 	elif vow_cnt > 0:
 		res_btn.text = "Research ★"
 	else:
 		res_btn.text = "Research"
+
+	var asc_btn: Button = _tab_buttons["skills"]
+	var asc_ready: bool = GameState.can_reincarnate()
+	if not asc_ready:
+		for sid in GameState.SKILL_ORDER:
+			if GameState.can_buy_skill(sid):
+				asc_ready = true
+				break
+	asc_btn.text = "Ascend ●" if (asc_ready and _active_tab != "skills") else "Ascend"
 
 	for tid in _tab_buttons.keys():
 		var b: Button = _tab_buttons[tid]
@@ -910,6 +990,8 @@ func _refresh_tab_bar() -> void:
 
 func _set_open(open: bool) -> void:
 	_is_open = open
+	if not open:
+		_cancel_ascend_hold()
 	_apply_visibility()
 
 
@@ -935,9 +1017,42 @@ func _on_shop_unlocked(unlocked: bool) -> void:
 		_apply_visibility()
 
 
+func _pulse_button(btn: Button) -> void:
+	if btn == null or not is_instance_valid(btn):
+		return
+	if btn.has_meta("_pulse_tw"):
+		var old_tw: Tween = btn.get_meta("_pulse_tw") as Tween
+		if old_tw != null and old_tw.is_valid():
+			old_tw.kill()
+	btn.pivot_offset = btn.size * 0.5
+	var tw := btn.create_tween()
+	btn.set_meta("_pulse_tw", tw)
+	tw.tween_property(btn, "scale", Vector2(0.96, 0.96), 0.04)
+	tw.tween_property(btn, "scale", Vector2.ONE, 0.06).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+func _format_eta(cost: BigNumber) -> String:
+	if GameState.credits.gte(cost):
+		return ""
+	var cps: BigNumber = GameState.get_credits_per_sec()
+	if cps.is_zero():
+		return ""
+	var rem: BigNumber = cost.sub(GameState.credits)
+	var secs: float = rem.div(cps).to_float()
+	if secs <= 0.5 or secs > 356400.0: # > 99h no aporta mostrar ETA
+		return ""
+	if secs < 60.0:
+		return " (~%ds)" % int(ceil(secs))
+	if secs < 3600.0:
+		return " (~%dm %ds)" % [int(secs / 60.0), int(fmod(secs, 60.0))]
+	return " (~%dh)" % int(round(secs / 3600.0))
+
+
 func _on_buy_pressed(id: String) -> void:
 	if GameState.buy_upgrade_bulk(id, _buy_qty) > 0:
 		SfxSynth.play("buy", 0.04)
+		if _cards.has(id):
+			_pulse_button(_cards[id]["buy_button"])
 
 
 func _on_buy_tier_pressed() -> void:
@@ -946,17 +1061,20 @@ func _on_buy_tier_pressed() -> void:
 		return
 	if GameState.buy_next_tier_unlock():
 		SfxSynth.play("buy", 0.02)
+		_pulse_button(_tier_buy_btn)
 
 
-## Ejecuta el Grand Potlatch con confirmación en dos pasos para evitar reinicios accidentales de la partida.
+func _on_ascend_button_down() -> void:
+	if not GameState.can_reincarnate():
+		return
+	_ascend_holding = true
+	_ascend_hold_sec = 0.0
+
+
+## Mantiene compatibilidad para tests o clics directos mientras el usuario disfruta el ritual Hold-to-Ascend.
 func _on_reincarnate_pressed() -> void:
 	if not GameState.can_reincarnate():
 		return
-	if not _reincarnate_confirm:
-		_reincarnate_confirm = true
-		refresh_all()
-		return
-	_reincarnate_confirm = false
 	GameState.perform_reincarnation()
 
 
@@ -1027,7 +1145,8 @@ func _refresh_shop_tab() -> void:
 			_tier_desc_lbl.text = "Grand-Scale Edition! Solve the full uncropped painting cleanly at 10x10 scale on Table #1 (%.0fx Cr/link)!" % mult
 		else:
 			_tier_desc_lbl.text = "Buy license to unlock %dx%d puzzles with %.1fx base Credit value per connection!" % [int(next_t["cols"]), int(next_t["rows"]), mult]
-		_tier_buy_btn.text = "Unlock Size  —  %s Cr" % cost_bn.format(1)
+		var eta_tier: String = "" if can_buy_tier else _format_eta(cost_bn)
+		_tier_buy_btn.text = "Unlock Size  —  %s Cr%s" % [cost_bn.format(1), eta_tier]
 		_tier_buy_btn.disabled = not can_buy_tier
 		if can_buy_tier:
 			_style_buy_button(_tier_buy_btn, Color(0.42, 0.32, 0.08), Color(1.0, 0.96, 0.80), Color(0.96, 0.80, 0.34))
@@ -1103,7 +1222,13 @@ func _refresh_shop_tab() -> void:
 		var btn: Button = refs["buy_button"]
 		var accent: Color = refs["accent"]
 
-		lvl_lbl.text = ("Owned: %d / %d" % [lvl, max_lvl]) if max_lvl > 0 else ("Owned: %d" % lvl)
+		if id == GameCatalog.UpgradeId.AUTO_CURSOR:
+			var next_ms: int = GameState.get_next_hand_milestone()
+			var ms_mult: float = GameState.get_hand_milestone_multiplier()
+			var ms_tag: String = (" · 2x@%d" % next_ms) if next_ms > 0 else (" · %.0fx!" % ms_mult)
+			lvl_lbl.text = "Owned: %d%s" % [lvl, ms_tag]
+		else:
+			lvl_lbl.text = ("Owned: %d / %d" % [lvl, max_lvl]) if max_lvl > 0 else ("Owned: %d" % lvl)
 		var maxed: bool = GameState.is_upgrade_maxed(id)
 
 		if maxed:
@@ -1119,12 +1244,13 @@ func _refresh_shop_tab() -> void:
 				eff_qty = mini(_buy_qty, maxi(max_lvl - lvl, 1))
 			var cost_bn: BigNumber = GameState.get_bulk_upgrade_cost(id, eff_qty)
 			var affordable: bool = (max_n > 0) if _buy_qty <= 0 else GameState.credits.gte(cost_bn)
+			var eta_str: String = "" if affordable else _format_eta(cost_bn)
 			if _buy_qty <= 0:
-				btn.text = ("Buy Max (x%d)  —  %s Cr" % [max_n, cost_bn.format(1)]) if max_n > 0 else ("Buy Max (x0)  —  %s Cr" % cost_bn.format(1))
+				btn.text = ("Buy Max (x%d)  —  %s Cr" % [max_n, cost_bn.format(1)]) if max_n > 0 else ("Buy Max (x0)  —  %s Cr%s" % [cost_bn.format(1), eta_str])
 			elif eff_qty == 1:
-				btn.text = "Hire / Buy  —  %s Cr" % cost_bn.format(1)
+				btn.text = "Hire / Buy  —  %s Cr%s" % [cost_bn.format(1), eta_str]
 			else:
-				btn.text = "Buy x%d  —  %s Cr" % [eff_qty, cost_bn.format(1)]
+				btn.text = "Buy x%d  —  %s Cr%s" % [eff_qty, cost_bn.format(1), eta_str]
 			btn.disabled = not affordable
 			if affordable:
 				_style_buy_button(btn, accent.darkened(0.55), Color(0.98, 0.95, 0.84), accent)
@@ -1257,11 +1383,8 @@ func _refresh_skills_tab() -> void:
 			var req_bn: BigNumber = GameState.get_next_ascension_credit_threshold()
 			_reincarnate_btn.text = "Earn %s Cr this run (%s / %s)" % [req_bn.format(0), GameState.lifetime_credits.format(1), req_bn.format(0)]
 		_style_buy_button(_reincarnate_btn, Color(0.12, 0.10, 0.16), Color(0.54, 0.50, 0.60))
-	elif _reincarnate_confirm:
-		_reincarnate_btn.text = "CONFIRM ASCEND (+%d ★)" % pending
-		_style_buy_button(_reincarnate_btn, Color(0.56, 0.18, 0.34), Color(1.0, 0.94, 0.94), Color(0.98, 0.44, 0.64))
 	else:
-		_reincarnate_btn.text = "Enter the Puzzleverse  (+%d ★)" % pending
+		_reincarnate_btn.text = "Hold 1s to Enter the Puzzleverse  (+%d ★)" % pending
 		_style_buy_button(_reincarnate_btn, Color(0.34, 0.18, 0.52), Color(0.98, 0.94, 1.0), Color(0.80, 0.54, 0.98))
 
 	for sid in GameState.SKILL_ORDER:
@@ -1343,16 +1466,12 @@ func _style_buy_button(btn: Button, bg: Color, text_col: Color, border_col: Colo
 		return
 	btn.set_meta("_style_key", style_key)
 
-	var n := StyleBoxFlat.new()
-	n.bg_color = bg
-	n.border_color = border_col
-	n.set_border_width_all(1)
-	n.set_corner_radius_all(3)
-	var h := n.duplicate()
-	h.bg_color = bg.lightened(0.16)
+	var n: StyleBox = UiTheme.make_panel_style("btn_normal.png", 6.0, 4.0, bg.lightened(0.45), bg, border_col)
+	var h: StyleBox = UiTheme.make_panel_style("btn_hover.png", 6.0, 4.0, bg.lightened(0.60), bg.lightened(0.16), border_col)
+	var d: StyleBox = UiTheme.make_panel_style("btn_disabled.png", 6.0, 4.0, bg.lightened(0.35), bg, border_col)
 	btn.add_theme_stylebox_override("normal", n)
 	btn.add_theme_stylebox_override("hover", h)
 	btn.add_theme_stylebox_override("pressed", h)
-	btn.add_theme_stylebox_override("disabled", n)
+	btn.add_theme_stylebox_override("disabled", d)
 	btn.add_theme_color_override("font_color", text_col)
 	btn.add_theme_color_override("font_disabled_color", text_col)

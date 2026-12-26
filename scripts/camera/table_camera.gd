@@ -24,6 +24,9 @@ var _current_distance: float = 23.5
 
 var _is_panning: bool = false
 var _pan_anchor_world: Vector3 = Vector3.ZERO
+var _rumble_time: float = 0.0
+var _rumble_duration: float = 0.42
+var _rumble_intensity: float = 0.0
 
 
 func _ready() -> void:
@@ -82,7 +85,16 @@ func _process(delta: float) -> void:
 	var t: float = clampf(delta * 12.0, 0.0, 1.0)
 	_current_focus = _current_focus.lerp(_target_focus, t)
 	_current_distance = lerpf(_current_distance, _target_distance, t)
+	if _rumble_time > 0.0:
+		_rumble_time = maxf(_rumble_time - delta, 0.0)
 	_apply_transform()
+
+
+## Dispara una sacudida breve y decreciente de cámara (al cruzar el portal de Ascenso).
+func trigger_rumble(intensity: float = 0.42, duration: float = 0.42) -> void:
+	_rumble_intensity = intensity
+	_rumble_duration = maxf(duration, 0.05)
+	_rumble_time = _rumble_duration
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -129,8 +141,13 @@ func _apply_transform() -> void:
 	var pitch_rad: float = deg_to_rad(pitch_degrees)
 	var height: float = sin(pitch_rad) * _current_distance
 	var back_z: float = cos(pitch_rad) * _current_distance
-	position = Vector3(_current_focus.x, height, _current_focus.z + back_z)
-	look_at(_current_focus, Vector3.UP)
+	var shake := Vector3.ZERO
+	if _rumble_time > 0.0:
+		var decay: float = _rumble_time / _rumble_duration
+		var amp: float = _rumble_intensity * decay * decay
+		shake = Vector3(randf_range(-amp, amp), randf_range(-amp * 0.4, amp * 0.4), randf_range(-amp, amp))
+	position = Vector3(_current_focus.x, height, _current_focus.z + back_z) + shake
+	look_at(_current_focus + shake * 0.35, Vector3.UP)
 
 
 func _ray_to_table(screen_pos: Vector2) -> Vector3:
