@@ -39,6 +39,9 @@ var _btn_fast: Button
 
 var _toast_panel: PanelContainer
 var _toast_label: Label
+var _turn_banner: PanelContainer
+var _turn_banner_lbl: Label
+var _turn_pulse_t: float = 0.0
 var _ach_toast_box: VBoxContainer
 var _ticker_lbl: Label
 var _ticker_timer: float = 0.0
@@ -81,6 +84,7 @@ func _ready() -> void:
 
 	_build_top_credits_bar()
 	_build_flavor_ticker()
+	_build_human_turn_banner()
 	_build_bottom_dock()
 	_build_completion_toast()
 	_build_achievement_toast_stack()
@@ -101,7 +105,11 @@ func _ready() -> void:
 	GameState.puzzle_progress_changed.connect(func(_p, _t): _counters_dirty = true)
 	GameState.time_scale_changed.connect(_on_time_scale_changed)
 	GameState.automation_paused_changed.connect(func(_p): _refresh_automation_buttons())
-	GameState.play_mode_changed.connect(func(_m): _refresh_automation_buttons())
+	GameState.play_mode_changed.connect(func(m):
+		_refresh_automation_buttons()
+		if m != GameState.PlayMode.HYBRID:
+			hide_human_turn_banner()
+	)
 	GameState.stop_at_one_left_changed.connect(func(_e): _refresh_automation_buttons())
 	GameState.frenzy_changed.connect(func(_r): _refresh_frenzy_label())
 	GameState.tier_changed.connect(func(_i): _refresh_counters())
@@ -112,6 +120,7 @@ func _ready() -> void:
 	GameState.reincarnated.connect(func(_c, _e):
 		_refresh_counters()
 		_refresh_automation_buttons()
+		hide_human_turn_banner()
 		trigger_portal_flash()
 		set_ticker_message("You stepped into the Puzzleverse! Everything feels sharper...")
 	)
@@ -142,6 +151,10 @@ func _process(delta: float) -> void:
 		_frenzy_pulse_t += delta
 		var wave: float = 0.5 + 0.5 * sin(_frenzy_pulse_t * 6.0)
 		_frenzy_lbl.modulate = Color(1.0, 0.86 + 0.14 * wave, 0.45 + 0.45 * wave, 0.80 + 0.20 * wave)
+	if _turn_banner != null and _turn_banner.visible:
+		_turn_pulse_t += delta
+		var twave: float = 0.5 + 0.5 * sin(_turn_pulse_t * 4.5)
+		_turn_banner.modulate = Color(1.0, 0.94 + 0.06 * twave, 0.82 + 0.18 * twave, 1.0)
 	if _ticker_lbl != null:
 		_ticker_timer += delta
 		if _ticker_timer >= TICKER_INTERVAL_SEC:
@@ -344,21 +357,26 @@ func _build_bottom_dock() -> void:
 	mode_seg.add_theme_constant_override("separation", 2)
 	_auto_row.add_child(mode_seg)
 
+	_mode_idle_btn = _make_pill("Auto", Color(0.14, 0.17, 0.20), 11)
+	_mode_idle_btn.tooltip_text = "Helpers solve everything automatically."
+	_mode_idle_btn.pressed.connect(func(): GameState.set_play_mode(GameState.PlayMode.FULL_IDLE))
+	mode_seg.add_child(_mode_idle_btn)
+
+	_mode_hybrid_btn = _make_pill("Hybrid", Color(0.14, 0.17, 0.20), 11)
+	_mode_hybrid_btn.tooltip_text = "Helpers build the puzzle and leave the glowing gold piece or finished sections for you (10x + 4x Frenzy)."
+	_mode_hybrid_btn.pressed.connect(func(): GameState.set_play_mode(GameState.PlayMode.HYBRID))
+	mode_seg.add_child(_mode_hybrid_btn)
+
 	_mode_manual_btn = _make_pill("Manual", Color(0.14, 0.17, 0.20), 11)
+	_mode_manual_btn.tooltip_text = "Pause all helpers and solve by hand."
 	_mode_manual_btn.pressed.connect(func(): GameState.set_play_mode(GameState.PlayMode.MANUAL))
 	mode_seg.add_child(_mode_manual_btn)
 	# Alias de compatibilidad para código o tests existentes que referencian `_stop_auto_btn`.
 	_stop_auto_btn = _mode_manual_btn
 
-	_mode_hybrid_btn = _make_pill("Hybrid", Color(0.14, 0.17, 0.20), 11)
-	_mode_hybrid_btn.pressed.connect(func(): GameState.set_play_mode(GameState.PlayMode.HYBRID))
-	mode_seg.add_child(_mode_hybrid_btn)
-
-	_mode_idle_btn = _make_pill("Full Idle", Color(0.14, 0.17, 0.20), 11)
-	_mode_idle_btn.pressed.connect(func(): GameState.set_play_mode(GameState.PlayMode.FULL_IDLE))
-	mode_seg.add_child(_mode_idle_btn)
-
+	# Ocultamos el viejo toggle redundante "Stop at 1 Left" porque Hybrid ya cumple ese rol con recompensa 10x + Frenzy.
 	_stop_one_left_btn = _make_pill("Stop at 1 Left: OFF", Color(0.14, 0.17, 0.20), 11)
+	_stop_one_left_btn.visible = false
 	_stop_one_left_btn.pressed.connect(func(): GameState.set_stop_at_one_left(not GameState.stop_at_one_left))
 	_auto_row.add_child(_stop_one_left_btn)
 
@@ -565,6 +583,61 @@ func _build_flavor_ticker() -> void:
 	_ticker_lbl.add_theme_font_size_override("font_size", 11)
 	_ticker_lbl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.80, 0.92))
 	pill.add_child(_ticker_lbl)
+
+
+## Construye un aviso dorado visible cuando Hybrid queda esperando al jugador (para que nunca parezca trabado).
+func _build_human_turn_banner() -> void:
+	var center := CenterContainer.new()
+	center.anchor_left = 0.0
+	center.anchor_right = 1.0
+	center.anchor_top = 0.0
+	center.anchor_bottom = 0.0
+	center.offset_top = 90.0
+	center.offset_bottom = 130.0
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+
+	_turn_banner = PanelContainer.new()
+	_turn_banner.visible = false
+	_turn_banner.mouse_filter = Control.MOUSE_FILTER_STOP
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.12, 0.03, 0.95)
+	sb.border_color = Color(1.0, 0.84, 0.26, 0.98)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.content_margin_left = 14
+	sb.content_margin_right = 10
+	sb.content_margin_top = 5
+	sb.content_margin_bottom = 5
+	_turn_banner.add_theme_stylebox_override("panel", sb)
+	center.add_child(_turn_banner)
+
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 10)
+	_turn_banner.add_child(hb)
+
+	_turn_banner_lbl = Label.new()
+	_turn_banner_lbl.text = ""
+	_turn_banner_lbl.add_theme_font_size_override("font_size", 13)
+	_turn_banner_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.56))
+	hb.add_child(_turn_banner_lbl)
+
+	var auto_btn := _make_pill("Auto Finish", Color(0.24, 0.20, 0.36), 11)
+	auto_btn.pressed.connect(func(): GameState.set_play_mode(GameState.PlayMode.FULL_IDLE))
+	hb.add_child(auto_btn)
+
+
+func show_human_turn_banner(msg: String) -> void:
+	if _turn_banner == null or _turn_banner_lbl == null:
+		return
+	_turn_banner_lbl.text = "★ " + msg
+	_turn_banner.visible = true
+	_turn_pulse_t = 0.0
+
+
+func hide_human_turn_banner() -> void:
+	if _turn_banner != null:
+		_turn_banner.visible = false
 
 
 func set_ticker_message(msg: String) -> void:
@@ -836,6 +909,7 @@ func _refresh_frenzy_label() -> void:
 
 ## Actualiza contadores y muestra el cartel de cuadro completado, destacando si se selló un Master-Piece bajo votos activos.
 func _on_puzzle_completed(_tier_index: int, bonus: BigNumber) -> void:
+	hide_human_turn_banner()
 	_refresh_counters()
 	var vow_cnt: int = GameState.get_intact_vow_count()
 	if vow_cnt > 0:

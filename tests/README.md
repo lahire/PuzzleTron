@@ -1,6 +1,6 @@
 # `tests/` — Suite de Pruebas Headless (*Smoke Tests*)
 
-Suite automatizada pensada para ejecutarse en modo *headless* (`make test`) y detectar regresiones críticas de geometría, economía, agentes, UI y guardado en segundos (**195 aserciones** en total).
+Suite automatizada pensada para ejecutarse en modo *headless* (`make test`) y detectar regresiones críticas de geometría, economía, agentes, UI y guardado en segundos (**198 aserciones** en total).
 
 ## Responsabilidad y archivos
 

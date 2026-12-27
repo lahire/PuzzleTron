@@ -177,7 +177,7 @@ func reset_state() -> void:
 	unlocked_tier_max = 0
 	time_scale = 1.0
 	automation_paused = false
-	play_mode = PlayMode.HYBRID
+	play_mode = PlayMode.FULL_IDLE
 	frenzy_remaining = 0.0
 	stop_at_one_left = false
 	placed_pieces_current = 0

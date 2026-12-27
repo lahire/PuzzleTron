@@ -45,7 +45,7 @@ const STEP_COPY: Dictionary = {
 	},
 	Step.PLAY_MODES: {
 		"title": "Play Modes — Control Your Helpers",
-		"body": "Use the Manual | Hybrid | Full Idle buttons in the bottom bar anytime:\n• Manual: Pause helpers and solve by hand.\n• Hybrid (Default): Helpers build the puzzle and leave glowing gold Keystones & Macro-Bags for you (10× bonus + 4× Golden Frenzy!).\n• Full Idle: Helpers finish everything automatically.",
+		"body": "Use the Auto | Hybrid | Manual buttons in the bottom bar anytime:\n• Auto (Default): Helpers solve everything automatically.\n• Hybrid: Helpers build the puzzle and leave the glowing gold final piece (or finished sections on 300+ puzzles) for you — snap it for 10× Credits + 20s of 4× Frenzy!\n• Manual: Pause helpers and solve completely by hand.",
 		"next_label": "End",
 	},
 }
@@ -300,7 +300,7 @@ func _refresh_progress_label() -> void:
 		_progress_lbl.text = "%d/%d pieces flipped" % [_flips_done, FLIPS_REQUIRED]
 		_progress_lbl.visible = true
 	elif current_step == Step.PLAY_MODES:
-		_progress_lbl.text = "✓ Mode switched! Click End when ready." if _play_mode_tried else "Try clicking Manual, Hybrid, or Full Idle below"
+		_progress_lbl.text = "✓ Mode switched! Click End when ready." if _play_mode_tried else "Try clicking Auto, Hybrid, or Manual below"
 		_progress_lbl.visible = true
 	else:
 		_progress_lbl.visible = false

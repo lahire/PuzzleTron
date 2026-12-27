@@ -63,11 +63,20 @@ void fragment() {
 	col = mix(col, vec3(1.0, 0.94, 0.64), flash_amount * 0.68);
 	emit += vec3(1.0, 0.88, 0.45) * flash_amount * 0.42;
 
-	// Golden shimmer for interactive Keystone / Bag pieces
-	if (!is_back_face && keystone_glow > 0.01) {
-		float pulse = 0.65 + 0.35 * sin(TIME * 4.2);
-		col = mix(col, vec3(1.0, 0.86, 0.38), keystone_glow * 0.22 * pulse);
-		emit += vec3(1.0, 0.82, 0.30) * keystone_glow * 0.32 * pulse;
+	// Unmistakable pulsing gold aura + sweeping shine for interactive Hybrid pieces / sections
+	if (keystone_glow > 0.01) {
+		float pulse = 0.55 + 0.45 * sin(TIME * 5.0);
+		vec2 lp = UV2;
+		float edge_dist = max(abs(lp.x), abs(lp.y));
+		float rim = smoothstep(0.28, 0.50, edge_dist);
+		float sweep = smoothstep(0.72, 0.98, sin((lp.x + lp.y) * 5.5 - TIME * 4.2));
+		vec3 gold_col = vec3(1.0, 0.84, 0.16);
+		vec3 bright_gold = vec3(1.0, 0.96, 0.55);
+		float wash = keystone_glow * (0.36 + 0.24 * pulse + 0.30 * rim);
+		col = mix(col, gold_col, clamp(wash, 0.0, 0.82));
+		col = mix(col, bright_gold, sweep * keystone_glow * 0.55);
+		emit += gold_col * keystone_glow * (0.65 + 0.55 * pulse + 0.65 * rim);
+		emit += bright_gold * sweep * keystone_glow * 0.85;
 	}
 
 	ALBEDO = col;

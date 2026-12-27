@@ -141,7 +141,7 @@ func deserialize_state(data: Dictionary) -> bool:
 	GameState.cozy_fog_enabled = bool(data.get("cozy_fog_enabled", false))
 
 	_load_bool_dict(data, "selected_vows", GameState.selected_vows, GameState.VOW_DEFS)
-	GameState.play_mode = clampi(int(data.get("play_mode", GameState.PlayMode.HYBRID)), GameState.PlayMode.MANUAL, GameState.PlayMode.FULL_IDLE)
+	GameState.play_mode = clampi(int(data.get("play_mode", GameState.PlayMode.FULL_IDLE)), GameState.PlayMode.MANUAL, GameState.PlayMode.FULL_IDLE)
 	GameState.automation_paused = (GameState.play_mode == GameState.PlayMode.MANUAL)
 
 	# Emit refresh signals so UI & 3D scene sync cleanly

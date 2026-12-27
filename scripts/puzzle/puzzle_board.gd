@@ -158,6 +158,7 @@ func _ready() -> void:
 
 	GameState.cosmetic_changed.connect(apply_table_theme)
 	GameState.table_size_changed.connect(func(_t): apply_table_size())
+	GameState.play_mode_changed.connect(func(_m): _refresh_hybrid_glows())
 	apply_table_theme()
 	apply_table_size()
 
@@ -499,12 +500,13 @@ func start_new_puzzle(image: Image, p_cols: int, p_rows: int) -> void:
 		central_pool.shuffle()
 		var keystone_count: int = 1 if GameState.active_tier_index <= 0 else 2
 		var respect_shadow_vow: bool = GameState.is_vow_active_and_intact(GameCatalog.VowId.SHADOW_SPREAD)
+		var hybrid_active: bool = GameState.is_hybrid_human_gate_active()
 		for i in range(mini(keystone_count, central_pool.size())):
 			var kp: PuzzlePiece = central_pool[i]
 			kp.is_keystone = true
 			if not respect_shadow_vow:
 				kp.flip_instant_face_up()
-			kp.set_golden_glow(1.0)
+			kp.set_golden_glow(1.0 if hybrid_active else 0.0)
 
 	var total_links: BigNumber = BigNumber.from_float(float(max(pieces.size() - 1, 1)))
 	GameState.report_progress(0, total_links)
@@ -732,7 +734,7 @@ func merge_clusters(target_cluster: PuzzleCluster, incoming_cluster: PuzzleClust
 	elif not is_macro_bag_mode() and not _puzzle_done and not _announced_human_ready and GameState.is_hybrid_human_gate_active():
 		if _are_only_keystones_remaining():
 			_announced_human_ready = true
-			human_milestone_ready.emit("Golden Keystone waiting! Snap it in for a 10x bonus + Golden Frenzy!")
+			human_milestone_ready.emit("YOUR TURN — Place the glowing gold piece for 10× Cr + 4× Frenzy!")
 
 	return keeper
 
@@ -774,19 +776,49 @@ func _check_bag_completed(keeper: PuzzleCluster, by_player: bool) -> void:
 		return
 
 	_completed_bags[bid] = true
-	for p in keeper.pieces:
-		p.set_golden_glow(0.75)
+	var hybrid_active: bool = GameState.is_hybrid_human_gate_active()
+	if hybrid_active:
+		for p in keeper.pieces:
+			p.set_golden_glow(0.85)
 
-	if not by_player and GameState.is_hybrid_human_gate_active():
+	if not by_player and hybrid_active:
 		var zone_pos: Vector3 = get_bag_zone_pos(bid)
 		var center: Vector3 = keeper.get_center_world_pos()
 		keeper.translate_xz(Vector3(zone_pos.x - center.x, 0.0, zone_pos.z - center.z))
 		var rand_rot: float = ROTATE_STEP_RAD * float(randi_range(1, 7))
 		keeper.set_rotation_around_pivot(rand_rot, keeper.get_center_world_pos(), true)
 
-	if _completed_bags.size() >= _bag_target_counts.size() and not _announced_human_ready:
+	if hybrid_active and _completed_bags.size() >= _bag_target_counts.size() and not _announced_human_ready:
 		_announced_human_ready = true
-		human_milestone_ready.emit("All %d bags assembled! Spin with R and snap them together for Golden Frenzy!" % _bag_target_counts.size())
+		human_milestone_ready.emit("YOUR TURN — Rotate (R) & join the %d glowing sections for 10× Cr + 4× Frenzy!" % _bag_target_counts.size())
+
+
+## Enciende o apaga el brillo dorado de piezas/secciones al cambiar entre Auto, Hybrid y Manual.
+func _refresh_hybrid_glows() -> void:
+	if _puzzle_done:
+		return
+	var hybrid_active: bool = GameState.is_hybrid_human_gate_active()
+	if not hybrid_active:
+		_announced_human_ready = false
+		for p in pieces:
+			if is_instance_valid(p) and p.golden_glow > 0.0:
+				p.set_golden_glow(0.0)
+		return
+	if not is_macro_bag_mode():
+		for p in pieces:
+			if is_instance_valid(p) and p.is_keystone:
+				p.set_golden_glow(1.0)
+		if _are_only_keystones_remaining() and not _announced_human_ready:
+			_announced_human_ready = true
+			human_milestone_ready.emit("YOUR TURN — Place the glowing gold piece for 10× Cr + 4× Frenzy!")
+	else:
+		for cl in clusters:
+			if is_cluster_bag_completed(cl):
+				for p in cl.pieces:
+					p.set_golden_glow(0.85)
+		if _completed_bags.size() >= _bag_target_counts.size() and not _announced_human_ready:
+			_announced_human_ready = true
+			human_milestone_ready.emit("YOUR TURN — Rotate (R) & join the %d glowing sections for 10× Cr + 4× Frenzy!" % _bag_target_counts.size())
 
 
 func _are_only_keystones_remaining() -> bool:
