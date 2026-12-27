@@ -962,30 +962,35 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	c0._process(0.05)
 	_assert(c0._is_ascended_visual and c0._ascended_aura.visible, "Fase 3C (P8): En modo Blink las manos 3D ascienden con aura psíquica")
 
-	# 9. Fase 3D: Modo Hybrid (Keystone Pieces, 4-6 Macro-Bags, Frenzy Dorado y selector de 3 modos)
+	# 9. Fase 3D: Auto por defecto, Modo Hybrid (pieza dorada, 4-6 secciones, Frenzy Dorado, aviso YOUR TURN y selector de 3 modos)
 	GameState.reset_state()
+	_assert(GameState.play_mode == GameState.PlayMode.FULL_IDLE, "Fase 3D: El modo por defecto al iniciar es Auto (FULL_IDLE)")
 	GameState.active_tier_index = 0
 	board.start_new_puzzle(board.current_image, 10, 5)
 	var ks_pieces: Array[PuzzlePiece] = []
 	for qp in board.pieces:
 		if qp.is_keystone:
 			ks_pieces.append(qp)
-	_assert(ks_pieces.size() == 1 and ks_pieces[0].golden_glow > 0.5, "Fase 3D: Mini 50 genera 1 pieza Keystone brillante en oro")
+	_assert(ks_pieces.size() == 1 and ks_pieces[0].golden_glow < 0.01, "Fase 3D: En modo Auto no brilla ninguna pieza dorada hasta activar Hybrid")
+	GameState.set_play_mode(GameState.PlayMode.HYBRID)
+	_assert(ks_pieces[0].golden_glow > 0.5, "Fase 3D: Al pasar a modo Hybrid la pieza final se enciende en oro brillante")
+	hud.show_human_turn_banner("YOUR TURN — Place the glowing gold piece!")
+	_assert(hud._turn_banner.visible, "Fase 3D: El aviso dorado YOUR TURN se muestra cuando Hybrid espera al jugador")
 	var ks_p: PuzzlePiece = ks_pieces[0]
 	var ks_nb: PuzzlePiece = board.get_neighbors(ks_p)[0]
 	ks_nb.flip_instant_face_up()
 	var bot_match_hybrid: Dictionary = board.find_frontier_match_for_cluster(ks_nb.cluster)
 	var bot_touched_ks: bool = (not bot_match_hybrid.is_empty() and bot_match_hybrid["piece"] == ks_p)
-	_assert(not bot_touched_ks, "Fase 3D: En modo Hybrid los bots nunca tocan una pieza Keystone")
+	_assert(not bot_touched_ks, "Fase 3D: En modo Hybrid los bots nunca tocan la pieza final dorada")
 	var cr_before_ks: BigNumber = GameState.credits.duplicate_bn()
 	board.merge_clusters(ks_nb.cluster, ks_p.cluster, ks_p.position, true)
-	_assert(not ks_p.is_keystone and GameState.is_frenzy_active() and hud._frenzy_lbl.visible, "Fase 3D: Encastrar una Keystone manualmente activa Golden Frenzy (20s) y muestra la insignia en el HUD")
-	_assert(GameState.credits.sub(cr_before_ks).gte(GameState.get_piece_credit_value()), "Fase 3D: Encastrar una Keystone otorga un bono instantáneo grande (10x base)")
+	_assert(not ks_p.is_keystone and GameState.is_frenzy_active() and hud._frenzy_lbl.visible, "Fase 3D: Encastrar la pieza dorada manualmente activa Golden Frenzy (20s) y muestra la insignia en el HUD")
+	_assert(GameState.credits.sub(cr_before_ks).gte(GameState.get_piece_credit_value()), "Fase 3D: Encastrar la pieza dorada otorga un bono instantáneo grande (10x base)")
 
 	# Macro-Bags 2x2 en XL-Grip 300 y 3x2 en Club 750
 	GameState.active_tier_index = 2
 	board.start_new_puzzle(board.current_image, 20, 15)
-	_assert(board.is_macro_bag_mode() and board._bag_target_counts.size() == 4, "Fase 3D: XL-Grip 300 divide el tablero en 4 Macro-Bags (2x2)")
+	_assert(board.is_macro_bag_mode() and board._bag_target_counts.size() == 4, "Fase 3D: XL-Grip 300 divide el tablero en 4 secciones (2x2)")
 	var seam_a: PuzzlePiece = board.get_piece_at(9, 0)
 	var seam_b: PuzzlePiece = board.get_piece_at(10, 0)
 	seam_a.flip_instant_face_up()
@@ -993,12 +998,12 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	_assert(seam_a.bag_id != seam_b.bag_id, "Fase 3D: Piezas vecinas en el límite de cuadrante pertenecen a distintos bag_id")
 	var seam_match_hybrid: Dictionary = board.find_frontier_match_for_cluster(seam_a.cluster)
 	var crossed_seam: bool = (not seam_match_hybrid.is_empty() and seam_match_hybrid["piece"].bag_id != seam_a.bag_id)
-	_assert(not crossed_seam, "Fase 3D: En modo Hybrid los bots respetan las costuras entre Macro-Bags")
+	_assert(not crossed_seam, "Fase 3D: En modo Hybrid los bots respetan las costuras entre secciones")
 	GameState.set_play_mode(GameState.PlayMode.FULL_IDLE)
-	_assert(not GameState.is_hybrid_human_gate_active() and not GameState.automation_paused, "Fase 3D: El modo Full Idle desactiva el bloqueo humano para juego 100% AFK")
+	_assert(not GameState.is_hybrid_human_gate_active() and not GameState.automation_paused and not hud._turn_banner.visible, "Fase 3D: El modo Auto desactiva el bloqueo humano y oculta el aviso YOUR TURN")
 	GameState.set_play_mode(GameState.PlayMode.MANUAL)
 	_assert(GameState.automation_paused, "Fase 3D: El modo Manual pausa toda la automatización")
-	GameState.set_play_mode(GameState.PlayMode.HYBRID)
+	GameState.set_play_mode(GameState.PlayMode.FULL_IDLE)
 
 	main_inst.queue_free()
 	await get_tree().process_frame

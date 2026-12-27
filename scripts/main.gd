@@ -58,7 +58,10 @@ func _ready() -> void:
 		if hud.tutorial_overlay != null:
 			hud.tutorial_overlay.notify_box_or_tray_used()
 	)
-	puzzle_board.human_milestone_ready.connect(func(msg: String): hud.set_ticker_message(msg))
+	puzzle_board.human_milestone_ready.connect(func(msg: String):
+		hud.set_ticker_message(msg)
+		hud.show_human_turn_banner(msg)
+	)
 
 	GameState.upgrade_purchased.connect(_on_upgrade_purchased)
 	GameState.tier_unlocked.connect(_on_tier_unlocked)
@@ -117,6 +120,7 @@ func _on_replay_from_gallery(painting_id: String) -> void:
 func _launch_painting_entry(entry: Dictionary) -> void:
 	_auto_advance_pending = false
 	hud.hide_completion_toast()
+	hud.hide_human_turn_banner()
 	var count_str: String = ""
 	if painting_library.get_catalog_count() > 0:
 		count_str = " (%d in archive)" % painting_library.get_catalog_count()
