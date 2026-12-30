@@ -20,6 +20,10 @@ var void_fog: VoidFog
 
 ## Inicializa las dependencias en orden, conecta las señales de `GameState`/UI y sincroniza el mundo antes de lanzar el primer cuadro.
 func _ready() -> void:
+	# Conectamos antes de `load_game()` para no perder los eventos iniciales de reset legado ni ganancias offline al arrancar.
+	SaveManager.legacy_save_reset_occurred.connect(func(): hud.show_economy_reset_modal())
+	SaveManager.offline_progress_awarded.connect(func(summary: Dictionary): hud.show_offline_progress_modal(summary))
+
 	# Carga la partida guardada si existe (OJO: tiene que ir antes de sincronizar la escena para no pisar el save con valores default).
 	if SaveManager.auto_save_enabled:
 		SaveManager.load_game()
@@ -143,10 +147,16 @@ func _build_board_for_current_tier(img: Image) -> void:
 	puzzle_board.sync_sorting_plates(GameState.get_upgrade_level("sorting_plate"))
 
 	puzzle_board.start_new_puzzle(img, int(tier["cols"]), int(tier["rows"]))
+	var attr_parts: Array[String] = []
+	if not GameState.current_painting_artist.is_empty():
+		attr_parts.append(GameState.current_painting_artist)
+	if not GameState.current_painting_source.is_empty():
+		attr_parts.append(GameState.current_painting_source)
 	hud.set_reference_artwork(
 		puzzle_board.current_texture,
 		GameState.current_painting_title,
-		GameState.get_tier_piece_count_text(GameState.active_tier_index)
+		GameState.get_tier_piece_count_text(GameState.active_tier_index),
+		" · ".join(attr_parts)
 	)
 	if GameState.is_vow_active_and_intact("blind_canvas"):
 		hud.hide_reference_overlay()

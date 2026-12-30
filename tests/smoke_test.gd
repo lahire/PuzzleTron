@@ -2,9 +2,11 @@ extends Node
 
 ## Pruebas de humo (smoke tests)
 var _failures: Array[String] = []
+var _total_assertions: int = 0
 
 
 func _assert(cond: bool, msg: String) -> void:
+	_total_assertions += 1
 	if not cond:
 		_failures.append(msg)
 		printerr("[FAIL] ", msg)
@@ -19,10 +21,15 @@ func _ready() -> void:
 	_test_big_number()
 	_test_draradech_meshes()
 	_test_painting_library_no_repeat()
+	_test_infinite_gallery_and_remote_manifest()
+	_test_economy_2_0()
+	_test_offline_progress_unit()
+	GameState.reset_state()
 	await _test_main_scene_full_loop()
 	await _test_tutorial_and_trackpad_ux()
 	_test_save_manager_roundtrip()
 
+	print("=== Total assertions: %d ===" % _total_assertions)
 	if _failures.is_empty():
 		print("=== ALL TESTS PASSED ===")
 		get_tree().quit(0)
@@ -109,9 +116,11 @@ func _test_main_scene_full_loop() -> void:
 	_test_flip_rotation_and_snap(board)
 	_test_box_bottom_and_plates(board)
 	_test_agents_and_automation(main_inst, board, hud, agent_mgr)
-	_test_gallery_and_1000_board(main_inst, board)
+	await _test_gallery_and_1000_board(main_inst, board)
 	_test_table_clamping_sorter_and_vows(main_inst, board, hud, agent_mgr)
 	_test_research_cosmetics_potlatch_and_hall(main_inst, board, hud, agent_mgr)
+	_test_offline_progress_and_save_v3(main_inst, hud)
+	_test_esc_menu_and_credits_modal(hud)
 	main_inst.free()
 
 
@@ -321,10 +330,11 @@ func _test_box_bottom_and_plates(board: PuzzleBoard) -> void:
 	board.puzzle_box.update_cover(board.current_texture, 0.85, "50", "Portrait Aspect")
 	_assert(absf(board.puzzle_box.position.x) + board.puzzle_box.box_size.x * 0.5 <= PuzzleBoard.TABLE_SIZE.x * 0.5 and absf(board.puzzle_box.position.z) + board.puzzle_box.box_size.y * 0.5 <= PuzzleBoard.TABLE_SIZE.y * 0.5, "Regresión R1: PuzzleBox.update_cover() reajusta límites dentro de TABLE_SIZE al cambiar aspecto 1.80 -> 0.85")
 
-	# Desbloqueo de tienda y precios de economía (Auto-Cursor = 10 Cr, Color Sorter = 15 Cr)
-	_assert(absf(GameState.get_upgrade_cost(GameCatalog.UpgradeId.AUTO_CURSOR).to_float() - 10.0) < 0.01, "El primer Auto-Cursor cuesta 10 Cr")
-	_assert(absf(GameState.get_upgrade_cost(GameCatalog.UpgradeId.COLOR_SORTER).to_float() - 15.0) < 0.01, "El primer Clasificador de Color cuesta 15 Cr")
-	_assert(GameState.shop_unlocked and shop._panel.visible, "La tienda se desbloquea y abre automáticamente al llegar a 10 Cr (tras 2 encajes)")
+	# Desbloqueo de tienda y precios de Economy 2.0 (Auto-Cursor = 15 Cr, Color Sorter = 25 Cr)
+	_assert(absf(GameState.get_upgrade_cost(GameCatalog.UpgradeId.AUTO_CURSOR).to_float() - 15.0) < 0.01, "El primer Auto-Cursor cuesta 15 Cr")
+	_assert(absf(GameState.get_upgrade_cost(GameCatalog.UpgradeId.COLOR_SORTER).to_float() - 25.0) < 0.01, "El primer Clasificador de Color cuesta 25 Cr")
+	GameState.add_credits(BigNumber.from_float(5.0))
+	_assert(GameState.shop_unlocked and shop._panel.visible, "La tienda se desbloquea y abre automáticamente al llegar a 15 Cr")
 
 	# R4: La SortingPlate comprada tiene cero nodos Label3D
 	GameState.add_credits(BigNumber.from_float(500.0))
@@ -336,16 +346,16 @@ func _test_box_bottom_and_plates(board: PuzzleBoard) -> void:
 	GameState.select_tier(1)
 	_assert(GameState.current_tier_index == 0, "No se pueden seleccionar niveles bloqueados gratis")
 
-	GameState.add_credits(BigNumber.from_float(2000.0))
-	for _i in range(4):
+	GameState.add_credits(BigNumber.from_float(12000.0))
+	for _i in range(6):
 		GameState.buy_upgrade(GameCatalog.UpgradeId.CURSOR_AGILITY)
-	_assert(GameState.is_teleport_mode_active(), "El modo de teletransporte rápido se activa en Agilidad de Cursor Nv. 4")
+	_assert(GameState.is_teleport_mode_active(), "El modo de teletransporte rápido se activa en Agilidad de Cursor Nv. 6")
 
-	_assert(GameState.buy_next_tier_unlock(), "Se puede comprar la licencia del puzle Jóvenes 100 (600 Cr)")
-	_assert(GameState.unlocked_tier_max == 1 and GameState.current_tier_index == 1 and board.pieces.size() == 50, "Comprar Jóvenes 100 encola el nivel para el siguiente puzle sin interrumpir el tablero de 50 piezas")
+	_assert(GameState.buy_next_tier_unlock(), "Se puede comprar la licencia del puzle Sobremesa 100 (2,500 Cr)")
+	_assert(GameState.unlocked_tier_max == 1 and GameState.current_tier_index == 1 and board.pieces.size() == 50, "Comprar Sobremesa 100 encola el nivel para el siguiente puzle sin interrumpir el tablero de 50 piezas")
 	_assert(hud._tier_lbl.text.begins_with("Next: " + str(GameCatalog.TIERS[1]["name"])), "El HUD muestra claramente que el siguiente tamaño de puzle está en cola")
 	main_inst._start_next_painting()
-	_assert(board.pieces.size() == 100 and GameState.active_tier_index == 1, "El siguiente puzle inicia con el tamaño encolado Jóvenes 100 (100 piezas)")
+	_assert(board.pieces.size() == 100 and GameState.active_tier_index == 1, "El siguiente puzle inicia con el tamaño encolado Sobremesa 100 (100 piezas)")
 	_assert(board.puzzle_box_bottom.stored_pieces.is_empty(), "R3: Iniciar un nuevo puzle vacía las piezas guardadas en PuzzleBoxBottom")
 	_assert(absf(board.puzzle_box.box_size.x - box_width_tier0) < 0.001, "R1: El ancho de PuzzleBox se mantiene idéntico entre niveles de puzle")
 	_assert(hud._ref_texture_rect.texture == board.current_texture, "R2: La ilustración de la superposición de referencia se actualiza al cambiar de puzle/nivel")
@@ -411,7 +421,7 @@ func _test_agents_and_automation(_main_inst: Node, board: PuzzleBoard, hud: HUD,
 	_assert(board.clusters.size() < board.pieces.size() and not multi_cluster_on_box and not island_still_on_plate, "Regresión R3: AutoCursor ISLAND + modo teletransporte construye fuera de puzzle_box_bottom sin grupos multipieza en stored_pieces")
 
 	# Regresiones R3: SHAPE, BORDER e ISLAND (incluyendo interrupt_piece() a mitad de búsqueda) con puzzle_box_bottom solapando ancla/zona
-	GameState.add_credits(BigNumber.from_float(50000.0))
+	GameState.add_credits(BigNumber.from_float(1000000.0))
 	_assert(GameState.buy_upgrade(GameCatalog.UpgradeId.AUTO_CURSOR), "Regresión R3: Se puede comprar el tercer AutoCursor (SHAPE)")
 	var border_cursor: AutoCursor = null
 	var shape_cursor: AutoCursor = null
@@ -473,7 +483,7 @@ func _test_agents_and_automation(_main_inst: Node, board: PuzzleBoard, hud: HUD,
 	# 3) Strategy.ISLAND + interrupt_piece() a mitad de búsqueda con puzzle_box_bottom solapando ISLAND_ZONES[zone_index]
 	var island_zone_pos: Vector3 = board.get_island_zone_pos(island_cursor.island_zone_index)
 	setup_box_only.call(island_zone_pos)
-	var prev_agility: int = int(GameState.upgrade_levels.get(GameCatalog.UpgradeId.CURSOR_AGILITY, 4))
+	var prev_agility: int = int(GameState.upgrade_levels.get(GameCatalog.UpgradeId.CURSOR_AGILITY, 6))
 	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 0
 	island_cursor._state = AutoCursor.State.IDLE
 	island_cursor._idle_scan_cooldown = 0.0
@@ -546,7 +556,11 @@ func _test_gallery_and_1000_board(main_inst: Node, board: PuzzleBoard) -> void:
 	var gallery: GalleryModal = main_inst.get_node("CanvasLayer/GalleryModal") as GalleryModal
 	_assert(gallery != null and not gallery.is_open(), "GalleryModal se monta correctamente e inicia cerrado")
 	gallery.open_gallery()
-	_assert(gallery.is_open() and gallery._grid.get_child_count() >= 100, "GalleryModal lista tarjetas desbloqueadas y ocultas del catálogo")
+	_assert(gallery.is_open() and gallery._grid.get_child_count() == GalleryModal.CARDS_PER_PAGE and main_inst.painting_library.get_catalog_count() >= 300, "GalleryModal pagina 48 tarjetas por página sobre el catálogo expandido (>= 300 obras)")
+	_assert(gallery._total_pages > 1 and gallery._prev_btn.disabled and not gallery._next_btn.disabled, "GalleryModal habilita paginación cuando el catálogo supera 48 obras")
+	gallery._next_btn.pressed.emit()
+	await get_tree().process_frame
+	_assert(gallery._current_page == 1 and gallery._grid.get_child_count() == GalleryModal.CARDS_PER_PAGE, "GalleryModal avanza a la página 2 manteniendo 48 tarjetas")
 	GameState.set_automation_paused(false)
 	gallery.replay_painting_requested.emit(solved_pid)
 	_assert(GameState.automation_paused and GameState.current_painting_id == solved_pid, "Rejugar desde la Galería cambia a Modo Manual y carga el cuadro seleccionado")
@@ -613,7 +627,7 @@ func _test_table_clamping_sorter_and_vows(main_inst: Node, board: PuzzleBoard, h
 	for _pi in range(6):
 		GameState.buy_upgrade(GameCatalog.UpgradeId.SORTING_PLATE)
 	GameState.buy_upgrade(GameCatalog.UpgradeId.COLOR_SORTER)
-	for _ai in range(4):
+	for _ai in range(6):
 		GameState.buy_upgrade(GameCatalog.UpgradeId.CURSOR_AGILITY)
 	var sepia_img := Image.create(60, 45, false, Image.FORMAT_RGBA8)
 	for sy in range(45):
@@ -688,7 +702,7 @@ func _test_research_cosmetics_potlatch_and_hall(main_inst: Node, board: PuzzleBo
 	board.apply_table_size()
 	_assert(absf(GameState.get_cursor_base_accuracy() - 0.22) < 0.001, "Fase 2: Los Auto-Cursores inician torpes con 22% de precisión base")
 	_assert(GameState.get_table_dimensions().is_equal_approx(Vector2(36.0, 24.0)), "Fase 2: El tamaño inicial de mesa es 36x24 antes de investigar Mesa Grande")
-	GameState.add_credits(BigNumber.from_float(50000.0))
+	GameState.add_credits(BigNumber.from_float(1000000.0))
 
 	_assert(GameState.start_research(GameCatalog.ResearchId.BORDER_INTUITION), "Fase 2: Se puede iniciar la investigación cronometrada Intuición de Bordes")
 	GameState._process(20.0)
@@ -724,20 +738,20 @@ func _test_research_cosmetics_potlatch_and_hall(main_inst: Node, board: PuzzleBo
 	_assert(ep_gained >= 5 and GameState.reincarnation_count == 1 and GameState.epiphany == ep_gained, "Fase 2: El Gran Potlatch otorga Epifanía e incrementa el contador (%d Ep)" % ep_gained)
 	_assert(GameState.credits.is_zero() and GameState.completed_research.is_empty() and GameState.unlocked_tier_max == 0, "Fase 2: El Gran Potlatch reinicia Créditos, Investigación y licencias de nivel")
 	_assert(GameState.is_painting_solved("test_masterpiece") and GameState.get_painting_seals("test_masterpiece") == 3 and GameState.active_table_theme == GameCatalog.ThemeId.CRIMSON_VELVET and GameState.active_helper_palette == GameCatalog.PaletteId.GILDED, "Fase 2: Desbloqueos de Galería, Sellos de Obra Maestra y Cosméticos persisten tras el Potlatch")
-	_assert(GameState.is_void_era_unlocked() and GameState.get_max_playable_tier_index() == 9, "Fase 2: El primer Potlatch desbloquea el Acto II Grandes Ediciones hasta 1e20")
+	_assert(GameState.is_void_era_unlocked() and GameState.get_max_playable_tier_index() == GameCatalog.TIERS.size() - 1, "Fase 2: El primer Potlatch desbloquea el Acto II Grandes Ediciones hasta 1e20")
 	_assert(not GameState.can_reincarnate(), "Regresión Ascenso: No se puede volver a ascender gratis con 0 créditos en la nueva partida")
 
 	# Comprar habilidades permanentes de Prestigio y verificar que el segundo Potlatch genera Séquito Inicial y Bandejas Retenidas
 	GameState.epiphany = 50
 	_assert(GameState.buy_skill(GameCatalog.SkillId.STARTING_ENTOURAGE) and GameState.buy_skill(GameCatalog.SkillId.RETAINED_PLATES) and GameState.buy_skill(GameCatalog.SkillId.UPRIGHT_UNBOX), "Fase 2: Se pueden comprar habilidades permanentes de Epifanía")
 	_assert(absf(GameState.get_face_down_ratio() - 0.35) < 0.001, "Fase 2: Desempaque Derecho Nv1 reduce la proporción boca abajo del 50% al 35%")
-	GameState.add_credits(BigNumber.from_float(1000000.0))
+	GameState.add_credits(BigNumber.from_parts(1.0, 9))
 	GameState.perform_reincarnation()
 	_assert(GameState.get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR) == 1 and GameState.get_upgrade_level(GameCatalog.UpgradeId.SORTING_PLATE) == 1, "Fase 2: Séquito Inicial y Bandejas Retenidas se aplican inmediatamente tras el Potlatch")
 	_assert(agent_mgr.cursors.size() == 1 and board.plates.size() == 1, "Fase 2: La escena 3D genera el cursor gratuito de Séquito Inicial y la Bandeja Retenida")
 
 	# 4. Mesas de Salón de la comunidad (mesas de madera tamaño completo con 4 patas, cuadros distintos y Cr/s pasivos)
-	GameState.add_credits(BigNumber.from_parts(1.0, 22))
+	GameState.add_credits(BigNumber.from_parts(1.0, 16))
 	for _vt_i in range(15):
 		GameState.buy_upgrade(GameCatalog.UpgradeId.HALL_TABLE)
 	_assert(GameState.get_upgrade_level(GameCatalog.UpgradeId.HALL_TABLE) == 15 and hall_mgr.hall_tables.size() == 8, "Rediseño: Comprar 15 Mesas de Salón limita las mesas 3D visibles a 8")
@@ -757,7 +771,7 @@ func _test_research_cosmetics_potlatch_and_hall(main_inst: Node, board: PuzzleBo
 		GameState.buy_upgrade(GameCatalog.UpgradeId.GUILD_PATRONAGE)
 	var v_tables_bn: BigNumber = GameState.get_virtual_hall_table_count()
 	var hall_cps: BigNumber = GameState.get_hall_credits_per_sec()
-	_assert(v_tables_bn.exponent >= 15 and hall_cps.exponent >= 18, "Rediseño: Grandes Capítulos + Mecenazgo del Gremio escalan los ingresos pasivos del Salón correctamente (%s Cr/s)" % hall_cps.format(1))
+	_assert(v_tables_bn.exponent >= 7 and hall_cps.exponent >= 9, "Rediseño: Grandes Capítulos + Mecenazgo del Gremio escalan los ingresos pasivos del Salón correctamente (%s Cr/s)" % hall_cps.format(1))
 
 	var cr_before_hall: BigNumber = GameState.credits.duplicate_bn()
 	for ch in hud._popup_layer.get_children():
@@ -765,11 +779,12 @@ func _test_research_cosmetics_potlatch_and_hall(main_inst: Node, board: PuzzleBo
 	hall_mgr._process(0.6)
 	_assert(GameState.credits.compare(cr_before_hall) > 0 and hud._popup_layer.get_child_count() == 0, "Rediseño: Las Mesas de Salón generan Créditos/s pasivos sin spam de popups")
 
-	# 5. Opus Exorbitante 1e20 lanza el cuadro COMPLETO sin recortes en 10x10 (100 piezas)
-	GameState.unlocked_tier_max = 9
-	GameState.current_tier_index = 9
+	# 5. Universo 1e20 lanza el cuadro COMPLETO sin recortes en 10x10 (100 piezas)
+	var last_tier_idx: int = GameCatalog.TIERS.size() - 1
+	GameState.unlocked_tier_max = last_tier_idx
+	GameState.current_tier_index = last_tier_idx
 	main_inst._build_board_for_current_tier(board.current_image)
-	_assert(board.pieces.size() == 100 and board.cols == 10 and board.rows == 10, "Rediseño: Opus Exorbitante 1e20 se juega en 10x10 completo sin recorte de lienzo")
+	_assert(board.pieces.size() == 100 and board.cols == 10 and board.rows == 10, "Rediseño: Universo 1e20 se juega en 10x10 completo sin recorte de lienzo")
 	_assert(board.puzzle_box._count_label.text.contains("1.00e20"), "Rediseño: PuzzleBox 3D muestra la gran escala real (1.00e20 PCS)")
 
 
@@ -801,6 +816,8 @@ func _test_save_manager_roundtrip() -> void:
 	GameState.total_pieces_connected = 250
 	GameState.unlocked_achievements[GameCatalog.AchievementId.FIRST_CLICK] = true
 	GameState.unlocked_achievements[GameCatalog.AchievementId.PIECES_100] = true
+	var serialized_v3: Dictionary = SaveManager.serialize_state()
+	_assert(int(serialized_v3.get("version", 0)) == 3 and int(serialized_v3.get("last_saved_unix", 0)) > 0, "Save v3: serialize_state() escribe version=3 y last_saved_unix válido")
 	_assert(SaveManager.save_game(test_path), "Fase 2: SaveManager escribe el guardado JSON correctamente")
 	GameState.reset_state()
 	_assert(GameState.credits.is_zero() and GameState.reincarnation_count == 0 and not GameState.tutorial_completed, "Fase 2: Reset limpia el estado antes de verificar la carga")
@@ -866,7 +883,7 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	_assert(tut.current_step == TutorialOverlay.Step.BOX_AND_TRAY, "UX: Voltear 3 piezas avanza el tutorial al Paso 4 (caja y bandeja)")
 	board.player_dropped_piece_in_plate.emit()
 	_assert(tut.current_step == TutorialOverlay.Step.WAITING_FOR_SHOP and not tut.is_card_visible(), "UX: Tras el Paso 4 el tutorial espera en silencio a desbloquear la tienda")
-	GameState.add_credits(BigNumber.from_float(10.0))
+	GameState.add_credits(BigNumber.from_float(15.0))
 	_assert(tut.current_step == TutorialOverlay.Step.AUTOMATION_OPEN and tut.is_card_visible(), "UX: Al desbloquear la tienda aparece el mensaje de automatización")
 	tut._on_next_pressed()
 	_assert(tut.current_step == TutorialOverlay.Step.WAITING_FOR_HELPER and not tut.is_card_visible(), "UX: Tras 'Got it' el tutorial espera en silencio a que se contrate el primer asistente")
@@ -878,12 +895,12 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	tut._on_next_pressed()
 	_assert(GameState.tutorial_completed and not tut.is_card_visible(), "UX: Cerrar el paso de Play Modes marca tutorial_completed y oculta el overlay")
 
-	# 4. Blink solo se activa por velocidad (CURSOR_AGILITY >= 4), NO por comprar 10+ ayudantes
+	# 4. Blink solo se activa por velocidad (CURSOR_AGILITY >= 6), NO por comprar 10+ ayudantes
 	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 0
 	GameState.upgrade_levels[GameCatalog.UpgradeId.AUTO_CURSOR] = 15
 	_assert(not GameState.is_teleport_mode_active(), "Regresión Blink: Comprar 15 Mano Fantasma sin velocidad no activa Blink")
-	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 4
-	_assert(GameState.is_teleport_mode_active(), "Regresión Blink: Subir velocidad (Muñeca Firme Nv. 4) activa Blink correctamente")
+	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 6
+	_assert(GameState.is_teleport_mode_active(), "Regresión Blink: Subir velocidad (Muñeca Firme Nv. 6) activa Blink correctamente")
 
 	# 5. En modo Blink, PieceFlipper excluye piezas ya volteándose para que 12 flippers no se traben en la misma pieza
 	var agent_mgr: AgentManager = main_inst.get_node("AgentManager")
@@ -937,7 +954,7 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	_assert(hud._ticker_lbl != null and not hud._ticker_lbl.text.is_empty(), "Fase 3B (P4): El HUD muestra la franja de frases ambientales (flavor ticker)")
 	for ci in range(10):
 		GameState.solved_paintings["col_test_%d" % ci] = {"solve_count": 1, "best_pieces": 50, "masterpiece_seals": 0}
-	_assert(absf(GameState.get_gallery_collection_bonus_multiplier() - 1.25) < 0.001, "Fase 3B (P7): Completar 10 pinturas activa el bono de colección +25% en Galería")
+	_assert(absf(GameState.get_gallery_collection_bonus_multiplier() - 1.15) < 0.001, "Fase 3B (P7): Completar 10 pinturas activa el bono de colección +15% en Galería")
 	# Verificar ritual Hold-to-Ascend de 1s + flash de portal + rumble de cámara
 	GameState.has_conquered_1000 = true
 	GameState.reincarnation_count = 0
@@ -947,7 +964,7 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	_assert(GameState.reincarnation_count == 1 and hud._portal_flash.visible, "Fase 3B (P5): Mantener 1s 'Hold to Ascend' ejecuta el Ascenso y dispara el destello de portal")
 
 	# 8. Fase 3C: Nombres cortos de tiers, manos 3D + Ascended Blink y niebla progresiva Void -> Warp + modo Cozy
-	_assert(GameCatalog.TIERS[0]["name"] == "Mini 50" and GameCatalog.TIERS[9]["name"] == "Universo 1e20", "Fase 3C: Los nombres de tiers usan la convención corta de retail (Mini 50 -> Universo 1e20)")
+	_assert(GameCatalog.TIERS.size() == 14 and GameCatalog.TIERS[0]["name"] == "Mini 50" and GameCatalog.TIERS[GameCatalog.TIERS.size() - 1]["name"] == "Universo 1e20", "Fase 3C: Los nombres de tiers usan la convención corta de retail (Mini 50 -> Universo 1e20, 14 tiers)")
 	var fog: VoidFog = main_inst.get_node("VoidFog") as VoidFog
 	_assert(fog != null and fog.visible and absf(fog.get_warp_stage() - 0.25) < 0.001, "Fase 3C (P9): Tras 1 Ascenso la niebla del vacío aparece en fase Bruma (0.25)")
 	GameState.reincarnation_count = 6
@@ -956,7 +973,7 @@ func _test_tutorial_and_trackpad_ux() -> void:
 	GameState.set_cozy_fog_enabled(true)
 	_assert(absf(float(fog._mat.get_shader_parameter("speed_scale")) - 0.25) < 0.001, "Fase 3C (P9): El modo Cozy reduce velocidad y opacidad de la niebla")
 	GameState.upgrade_levels[GameCatalog.UpgradeId.AUTO_CURSOR] = 1
-	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 4
+	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 6
 	agent_mgr.sync_agents()
 	var c0: AutoCursor = agent_mgr.cursors[0]
 	c0._process(0.05)
@@ -1007,3 +1024,269 @@ func _test_tutorial_and_trackpad_ux() -> void:
 
 	main_inst.queue_free()
 	await get_tree().process_frame
+
+
+func _test_infinite_gallery_and_remote_manifest() -> void:
+	GameState.reset_state()
+	var lib := PaintingLibrary.new()
+	add_child(lib)
+	var local_count: int = lib.get_local_catalog_count()
+	var remote_count: int = lib.get_remote_catalog_count()
+	_assert(local_count == 153 and remote_count >= 150, "Infinite Gallery: Catálogo carga 153 obras locales y >= 150 remotas (actual: %d local + %d remotas)" % [local_count, remote_count])
+
+	var local_ids: Array[String] = []
+	var remote_valid: bool = (remote_count > 0)
+	var metadata_clean: bool = true
+	for entry in lib.get_catalog_entries():
+		var pid: String = str(entry.get("id", "")).strip_edges()
+		for mkey in ["title", "artist", "date", "credit"]:
+			var mval: String = str(entry.get(mkey, ""))
+			if mval.to_lower().contains("qs:") or mval.contains("Unknown authorUnknown author") or mval.contains("Unknown sourceUnknown source"):
+				metadata_clean = false
+				break
+		if bool(entry.get("is_remote", false)):
+			var lic: String = str(entry.get("license", "")).strip_edges()
+			var artist: String = str(entry.get("artist", "")).strip_edges()
+			var title: String = str(entry.get("title", "")).strip_edges()
+			var source: String = str(entry.get("source", "")).strip_edges()
+			var commons_url: String = str(entry.get("commons_url", "")).strip_edges()
+			var image_url: String = str(entry.get("image_url", "")).strip_edges()
+			if (
+				not lib._is_strict_public_domain(lic)
+				or artist.is_empty()
+				or title.is_empty()
+				or source.is_empty()
+				or commons_url.is_empty()
+				or not image_url.begins_with("https://upload.wikimedia.org/")
+			):
+				remote_valid = false
+				break
+		else:
+			local_ids.append(pid)
+
+	_assert(remote_valid, "Manifiesto Remoto: Las %d entradas cumplen licencia estricta PD/CC0, metadatos completos y URL https://upload.wikimedia.org/" % remote_count)
+	_assert(
+		metadata_clean
+		and PaintingLibrary.clean_wikimedia_metadata("between 1400 and 1433date QS:P,+1450-00-00T00:00:00Z/7") == "between 1400 and 1433"
+		and PaintingLibrary.clean_wikimedia_metadata("Unknown authorUnknown author") == "Unknown author"
+		and PaintingLibrary.clean_wikimedia_metadata("Portrait title QS:P1476,en:\"Portrait\"") == "Portrait",
+		"Wikimedia Metadata: Sin fugas QuickStatements (QS:) ni duplicados {{Unknown}} en todo el catálogo"
+	)
+
+	# Bug 152/153: marcar 152 de 153 obras locales como resueltas debe elegir de inmediato la 1 restante
+	for i in range(local_ids.size() - 1):
+		GameState.solved_paintings[local_ids[i]] = {"solve_count": 1, "best_pieces": 50, "masterpiece_seals": 0}
+	lib._recent_ids.clear()
+	var remaining_id: String = local_ids[local_ids.size() - 1]
+	var picked: Dictionary = lib.get_next_painting()
+	_assert(str(picked.get("id", "")) == remaining_id and not bool(picked.get("is_remote", false)), "Unsolved-First (152/153): get_next_painting() elige inmediatamente el único cuadro local sin resolver")
+
+	lib.free()
+	GameState.reset_state()
+
+
+func _test_economy_2_0() -> void:
+	GameState.reset_state()
+	_assert(GameCatalog.TIERS.size() == 14 and GameCatalog.TIERS[0]["name"] == "Mini 50" and GameCatalog.TIERS[13]["name"] == "Universo 1e20", "Economy 2.0: Curva maratón de 14 tiers (Mini 50 -> Universo 1e20)")
+
+	GameState.reincarnation_count = 1
+	_assert(GameState.get_next_ascension_credit_threshold().exponent == 9, "Economy 2.0: El 2° Ascenso exige 1e9 créditos acumulados")
+	GameState.reincarnation_count = 2
+	_assert(GameState.get_next_ascension_credit_threshold().exponent == 11, "Economy 2.0: El 3° Ascenso exige 1e11 créditos acumulados")
+	GameState.reset_state()
+
+	# Nuevas mejoras: APP_BENCH, CURATOR_LOUPE, NIGHT_SHIFT
+	_assert(not GameState.is_upgrade_visible(GameCatalog.UpgradeId.NIGHT_SHIFT), "Economy 2.0: Turno Nocturno (NIGHT_SHIFT) permanece oculto antes del primer Ascenso")
+	GameState.add_credits(BigNumber.from_float(5000.0))
+	_assert(GameState.buy_upgrade(GameCatalog.UpgradeId.APP_BENCH) and GameState.get_bench_credits_per_sec().to_float() > 0.0, "Economy 2.0: Mesa de Aprendiz (APP_BENCH) se puede comprar y genera Cr/s pasivos > 0")
+	var cr_before_bench: BigNumber = GameState.credits.duplicate_bn()
+	GameState._process(1.1)
+	_assert(GameState.credits.compare(cr_before_bench) > 0, "Economy 2.0: Mesa de Aprendiz (APP_BENCH) acredita ingresos pasivos en _process()")
+
+	GameState.add_credits(BigNumber.from_float(100000.0))
+	var comp_before_loupe: BigNumber = GameState.get_completion_bonus()
+	_assert(GameState.buy_upgrade(GameCatalog.UpgradeId.CURATOR_LOUPE) and GameState.get_completion_bonus().compare(comp_before_loupe) > 0, "Economy 2.0: Lupa de Curador (CURATOR_LOUPE) aumenta el bono de completar cuadros")
+
+	# Nuevas investigaciones: FRENZY_MASTERY, GALLERY_CURATION, CHRONO_ARCHIVE, HYPER_SYNERGY
+	GameState.add_credits(BigNumber.from_parts(1.0, 14))
+	_assert(absf(GameState.get_frenzy_duration_sec() - 20.0) < 0.01, "Economy 2.0: Duración base del Frenesí Dorado es 20s")
+	_assert(GameState.start_research(GameCatalog.ResearchId.FRENZY_MASTERY) and absf(GameState.get_frenzy_duration_sec() - 30.0) < 0.01, "Economy 2.0: Ritmo Dorado (FRENZY_MASTERY) extiende Frenesí Dorado a 30s")
+	GameState.trigger_golden_frenzy()
+	_assert(absf(GameState.frenzy_remaining - 30.0) < 0.01, "Economy 2.0: trigger_golden_frenzy() aplica los 30s tras investigar FRENZY_MASTERY")
+	GameState.frenzy_remaining = 0.0
+
+	for gi in range(10):
+		GameState.solved_paintings["eco2_gal_%d" % gi] = {"solve_count": 1, "best_pieces": 50, "masterpiece_seals": 0}
+	var gal_mult_before: float = GameState.get_gallery_credit_multiplier()
+	_assert(GameState.start_research(GameCatalog.ResearchId.GALLERY_CURATION) and GameState.get_gallery_credit_multiplier() > gal_mult_before, "Economy 2.0: Curaduría Fina (GALLERY_CURATION) incrementa el multiplicador de Galería")
+
+	var max_off_base: int = GameState.get_max_offline_seconds()
+	_assert(max_off_base == 8 * 3600 and GameState.start_research(GameCatalog.ResearchId.CHRONO_ARCHIVE) and GameState.get_max_offline_seconds() == 12 * 3600, "Economy 2.0: Archivo Nocturno (CHRONO_ARCHIVE) amplía el tope offline de 8h a 12h")
+
+	GameState.reincarnation_count = 1
+	_assert(GameState.is_upgrade_visible(GameCatalog.UpgradeId.NIGHT_SHIFT) and GameState.buy_upgrade(GameCatalog.UpgradeId.NIGHT_SHIFT), "Economy 2.0: Turno Nocturno (NIGHT_SHIFT) se desbloquea tras Ascender y se puede comprar")
+	_assert(absf(GameState.get_offline_efficiency() - 0.33) < 0.001, "Economy 2.0: Turno Nocturno Nv. 1 sube la eficiencia offline de 25% a 33%")
+
+	GameState.buy_upgrade(GameCatalog.UpgradeId.HALL_TABLE)
+	GameState.start_research(GameCatalog.ResearchId.BORDER_INTUITION)
+	GameState.start_research(GameCatalog.ResearchId.COLOR_CLUSTERING)
+	GameState.start_research(GameCatalog.ResearchId.SHAPE_SILHOUETTES)
+	GameState.start_research(GameCatalog.ResearchId.MULTI_LINK_SYNERGY)
+	var piece_val_before_hyper: BigNumber = GameState.get_piece_credit_value()
+	_assert(GameState.start_research(GameCatalog.ResearchId.HYPER_SYNERGY) and GameState.get_piece_credit_value().compare(piece_val_before_hyper) > 0, "Economy 2.0: Sinergia Cósmica (HYPER_SYNERGY) potencia el valor de pieza según Mesas del Salón")
+
+	# Nuevas habilidades de prestigio: OFFLINE_VAULT y ASCENDED_MOMENTUM
+	GameState.epiphany = 50
+	_assert(GameState.buy_skill(GameCatalog.SkillId.OFFLINE_VAULT) and GameState.get_max_offline_seconds() == 16 * 3600 and absf(GameState.get_offline_efficiency() - 0.38) < 0.001, "Economy 2.0: Bóveda del Sueño (OFFLINE_VAULT) suma +4h de tope y +5% de eficiencia offline")
+	var spd_before_mom: float = GameState.get_agent_speed_multiplier()
+	GameState.active_tier_index = 0
+	var cr_t0_before_mom: BigNumber = GameState.get_piece_credit_value()
+	GameState.active_tier_index = 4
+	var cr_t4_before_mom: BigNumber = GameState.get_piece_credit_value()
+	_assert(GameState.buy_skill(GameCatalog.SkillId.ASCENDED_MOMENTUM) and absf(GameState.get_agent_speed_multiplier() / spd_before_mom - 1.20) < 0.001, "Economy 2.0: Impulso de Ascenso (ASCENDED_MOMENTUM) suma +20% de velocidad a los asistentes")
+	GameState.active_tier_index = 0
+	var cr_t0_after_mom: BigNumber = GameState.get_piece_credit_value()
+	GameState.active_tier_index = 4
+	var cr_t4_after_mom: BigNumber = GameState.get_piece_credit_value()
+	_assert(cr_t0_after_mom.compare(cr_t0_before_mom) > 0 and cr_t4_after_mom.compare(cr_t4_before_mom) == 0, "Economy 2.0: ASCENDED_MOMENTUM duplica créditos en Mini 50 -> Finde 500 y no en Club 750")
+
+	# Tope suave en Agilidad de Cursor por encima de Nv. 15 (+5% lineal en lugar de +14%)
+	GameState.reset_state()
+	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 15
+	var spd_lv15: float = GameState.get_agent_speed_multiplier()
+	GameState.upgrade_levels[GameCatalog.UpgradeId.CURSOR_AGILITY] = 16
+	var spd_lv16: float = GameState.get_agent_speed_multiplier()
+	_assert(absf(spd_lv16 / spd_lv15 - 1.05) < 0.001, "Economy 2.0: Muñeca Firme aplica escalado suave (+5% por nivel) desde Nv. 15")
+	GameState.reset_state()
+
+
+func _test_offline_progress_unit() -> void:
+	GameState.reset_state()
+	GameState.add_credits(BigNumber.from_float(5000.0))
+	GameState.buy_upgrade(GameCatalog.UpgradeId.APP_BENCH)
+	var passive_cps: float = GameState.get_total_passive_credits_per_sec().to_float()
+	_assert(absf(passive_cps - 18.0) < 0.01, "Progreso Offline: Ingreso pasivo base con APP_BENCH Nv. 1 es 18.0 Cr/s")
+
+	var res_30: Dictionary = GameState.calculate_offline_earnings(30)
+	_assert(res_30["credits"].is_zero(), "Progreso Offline: Menos de 60 segundos (30s) otorga 0 Cr")
+
+	var res_1h: Dictionary = GameState.calculate_offline_earnings(3600)
+	var expected_1h: float = floor(passive_cps * 3600.0 * 0.25)
+	_assert(res_1h["capped_sec"] == 3600 and absf(res_1h["credits"].to_float() - expected_1h) < 1.0, "Progreso Offline: 3600s calcula los créditos exactos al 25%% (%d Cr)" % int(expected_1h))
+
+	var res_cap_base: Dictionary = GameState.calculate_offline_earnings(999999)
+	_assert(res_cap_base["capped_sec"] == 8 * 3600, "Progreso Offline: 999999s se limita al tope base de 8h (28800s)")
+
+	GameState.epiphany = 20
+	GameState.buy_skill(GameCatalog.SkillId.OFFLINE_VAULT)
+	GameState.add_credits(BigNumber.from_float(30000000.0))
+	GameState.start_research(GameCatalog.ResearchId.CHRONO_ARCHIVE)
+	var res_cap_expanded: Dictionary = GameState.calculate_offline_earnings(999999)
+	_assert(GameState.get_max_offline_seconds() == 16 * 3600 and res_cap_expanded["capped_sec"] == 16 * 3600, "Progreso Offline: OFFLINE_VAULT + CHRONO_ARCHIVE amplían el límite a 16h (57600s)")
+	GameState.reset_state()
+
+
+func _test_offline_progress_and_save_v3(_main_inst: Node, hud: HUD) -> void:
+	var test_offline_path: String = "user://test_offline_v3_save.json"
+	var test_v2_path: String = "user://test_legacy_v2_save.json"
+	SaveManager.delete_save(test_offline_path)
+	SaveManager.delete_save(test_v2_path)
+
+	# 1. Flujo completo de Progreso Offline al cargar Save v3 con +3600s
+	GameState.reset_state()
+	GameState.add_credits(BigNumber.from_float(5000.0))
+	GameState.buy_upgrade(GameCatalog.UpgradeId.APP_BENCH)
+	var save_dict: Dictionary = SaveManager.serialize_state()
+	var saved_unix: int = int(save_dict.get("last_saved_unix", 0))
+	var f_off := FileAccess.open(test_offline_path, FileAccess.WRITE)
+	f_off.store_string(JSON.stringify(save_dict, "\t"))
+	f_off.close()
+
+	var offline_state := {"emitted": false, "earned_pos": false}
+	var on_offline := func(summary: Dictionary) -> void:
+		offline_state["emitted"] = true
+		var bn: BigNumber = summary.get("credits", BigNumber.zero())
+		offline_state["earned_pos"] = not bn.is_zero()
+	SaveManager.offline_progress_awarded.connect(on_offline)
+
+	GameState.reset_state()
+	var loaded_v3: bool = SaveManager.load_game(test_offline_path, saved_unix + 3600)
+	SaveManager.offline_progress_awarded.disconnect(on_offline)
+	_assert(loaded_v3 and bool(offline_state["emitted"]) and bool(offline_state["earned_pos"]), "Progreso Offline: SaveManager.load_game(+3600s) emite offline_progress_awarded con créditos > 0")
+	_assert(hud.is_offline_modal_visible() and GameState.is_achievement_unlocked(GameCatalog.AchievementId.OFFLINE_RETURN), "Progreso Offline: Abre el modal de bienvenida offline y desbloquea OFFLINE_RETURN")
+	if hud._offline_modal != null:
+		hud._offline_modal.visible = false
+
+	# 1b. Clock-skew (now < saved_unix) y last_saved_unix <= 0 no otorgan progreso offline
+	var skew_state := {"emitted": false}
+	var on_skew := func(_s: Dictionary) -> void:
+		skew_state["emitted"] = true
+	SaveManager.offline_progress_awarded.connect(on_skew)
+	GameState.reset_state()
+	var loaded_skew: bool = SaveManager.load_game(test_offline_path, saved_unix - 500)
+	var cr_after_skew: BigNumber = GameState.credits.duplicate_bn()
+	SaveManager.offline_progress_awarded.disconnect(on_skew)
+	_assert(loaded_skew and not bool(skew_state["emitted"]) and cr_after_skew.compare(BigNumber.from_float(3500.0)) == 0, "Progreso Offline: Clock-skew negativo (now < last_saved_unix) no acredita progreso offline")
+	SaveManager.delete_save(test_offline_path)
+
+	# 1c. JSON corrupto o con tipos nulos/inválidos no crashea SaveManager.load_game()
+	var test_corrupt_path: String = "user://test_corrupt_save.json"
+	var f_bad := FileAccess.open(test_corrupt_path, FileAccess.WRITE)
+	f_bad.store_string("{not valid json")
+	f_bad.close()
+	_assert(not SaveManager.load_game(test_corrupt_path), "Save Seguridad: JSON sintácticamente corrupto devuelve false sin crashear")
+	var f_nulls := FileAccess.open(test_corrupt_path, FileAccess.WRITE)
+	f_nulls.store_string(JSON.stringify({"version": 3, "last_saved_unix": null, "credits_m": null, "credits_e": "bad", "puzzles_solved": -5, "upgrade_levels": {"auto_cursor": null}}))
+	f_nulls.close()
+	_assert(SaveManager.load_game(test_corrupt_path) and GameState.credits.is_zero() and GameState.puzzles_solved == 0, "Save Seguridad: Campos null/inválidos en Save v3 se sanean sin errores ni valores negativos")
+	SaveManager.delete_save(test_corrupt_path)
+
+	# 2. Reset limpio de guardado legado v2 -> v3
+	var f_v2 := FileAccess.open(test_v2_path, FileAccess.WRITE)
+	f_v2.store_string(JSON.stringify({"version": 2, "credits_m": 5.0, "credits_e": 6}))
+	f_v2.close()
+
+	var reset_state_flag := {"emitted": false}
+	var on_legacy_reset := func() -> void:
+		reset_state_flag["emitted"] = true
+	SaveManager.legacy_save_reset_occurred.connect(on_legacy_reset)
+
+	GameState.add_credits(BigNumber.from_float(1234.0))
+	var loaded_v2: bool = SaveManager.load_game(test_v2_path)
+	SaveManager.legacy_save_reset_occurred.disconnect(on_legacy_reset)
+	_assert(not loaded_v2 and bool(reset_state_flag["emitted"]) and GameState.credits.is_zero(), "Save v3 Reset Legado: Cargar save v2 reinicia GameState y emite legacy_save_reset_occurred")
+	_assert(hud.is_reset_modal_visible(), "Save v3 Reset Legado: Muestra el modal informativo de Economy 2.0 en el HUD")
+	if hud._reset_modal != null:
+		hud._reset_modal.visible = false
+	SaveManager.delete_save(test_v2_path)
+
+
+func _test_esc_menu_and_credits_modal(hud: HUD) -> void:
+	GameState.active_puzzle_vows.clear()
+	hud.close_esc_menu()
+	hud.close_credits_modal()
+	hud.hide_reference_overlay()
+
+	hud.open_esc_menu()
+	_assert(hud.is_menu_modal_visible(), "Menú Esc: hud.open_esc_menu() abre el menú principal")
+	hud.open_credits_modal()
+	_assert(hud.is_credits_modal_visible(), "Créditos: hud.open_credits_modal() abre el modal de créditos y fuentes de arte")
+	hud.show_reference_overlay()
+	_assert(hud.is_reference_overlay_visible(), "Prioridad ESC: El visor de referencia está visible encima de Créditos y Menú Esc")
+
+	var send_esc := func() -> void:
+		var ev := InputEventKey.new()
+		ev.keycode = KEY_ESCAPE
+		ev.pressed = true
+		ev.echo = false
+		hud._unhandled_input(ev)
+
+	send_esc.call()
+	_assert(not hud.is_reference_overlay_visible() and hud.is_credits_modal_visible() and hud.is_menu_modal_visible(), "Prioridad ESC (1/4): ESC cierra primero el visor de referencia")
+	send_esc.call()
+	_assert(not hud.is_credits_modal_visible() and hud.is_menu_modal_visible(), "Prioridad ESC (2/4): El siguiente ESC cierra el modal de Créditos")
+	send_esc.call()
+	_assert(not hud.is_menu_modal_visible(), "Prioridad ESC (3/4): El siguiente ESC cierra el Menú Esc")
+	send_esc.call()
+	_assert(hud.is_menu_modal_visible(), "Prioridad ESC (4/4): ESC sin modales abiertos vuelve a abrir el Menú Esc limpiamente")
+	hud.close_esc_menu()

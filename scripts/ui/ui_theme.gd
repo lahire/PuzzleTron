@@ -9,7 +9,10 @@ const UI_ASSET_DIR: String = "res://assets/ui/"
 
 ## Mapeo explícito de IDs internos (conservados por compatibilidad de saves) a nombres legibles de PNG en `assets/ui/`.
 const UPGRADE_ICON_MAP: Dictionary = {
+	GameCatalog.UpgradeId.APP_BENCH: "icon_app_bench.png",
+	GameCatalog.UpgradeId.CURATOR_LOUPE: "icon_curator_loupe.png",
 	GameCatalog.UpgradeId.HALL_TABLE: "icon_hall_table.png",
+	GameCatalog.UpgradeId.NIGHT_SHIFT: "icon_night_shift.png",
 	GameCatalog.UpgradeId.GUILD_PATRONAGE: "icon_guild_patronage.png",
 	GameCatalog.UpgradeId.GRAND_CHAPTERS: "icon_grand_chapters.png",
 }

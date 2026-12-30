@@ -37,8 +37,9 @@ void fragment() {
 		col = mix(base_kraft, lattice_col, grid_line * 0.65);
 
 		float r = length(lp);
-		float ring = smoothstep(0.025, 0.0, abs(r - 0.16));
-		float dot_c = smoothstep(0.06, 0.03, r);
+		// GLSL ES 3.0 / WebGL2 requires edge0 < edge1 in smoothstep().
+		float ring = 1.0 - smoothstep(0.0, 0.025, abs(r - 0.16));
+		float dot_c = 1.0 - smoothstep(0.03, 0.06, r);
 		col = mix(col, vec3(0.28, 0.23, 0.18), (ring * 0.55 + dot_c * 0.45));
 
 		// Aggressive vivid RED highlight when player triggers "Highlight Face-Down"
@@ -63,20 +64,18 @@ void fragment() {
 	col = mix(col, vec3(1.0, 0.94, 0.64), flash_amount * 0.68);
 	emit += vec3(1.0, 0.88, 0.45) * flash_amount * 0.42;
 
-	// Unmistakable pulsing gold aura + sweeping shine for interactive Hybrid pieces / sections
+	// Crisp gold rim + subtle edge sheen for interactive Hybrid pieces / sections
+	// Keeps the interior artwork 100% readable (and fades down while hovering/dragging to align)
 	if (keystone_glow > 0.01) {
-		float pulse = 0.55 + 0.45 * sin(TIME * 5.0);
+		float active_glow = keystone_glow * (1.0 - hover_amount * 0.75);
+		float pulse = 0.60 + 0.40 * sin(TIME * 4.5);
 		vec2 lp = UV2;
 		float edge_dist = max(abs(lp.x), abs(lp.y));
-		float rim = smoothstep(0.28, 0.50, edge_dist);
-		float sweep = smoothstep(0.72, 0.98, sin((lp.x + lp.y) * 5.5 - TIME * 4.2));
-		vec3 gold_col = vec3(1.0, 0.84, 0.16);
-		vec3 bright_gold = vec3(1.0, 0.96, 0.55);
-		float wash = keystone_glow * (0.36 + 0.24 * pulse + 0.30 * rim);
-		col = mix(col, gold_col, clamp(wash, 0.0, 0.82));
-		col = mix(col, bright_gold, sweep * keystone_glow * 0.55);
-		emit += gold_col * keystone_glow * (0.65 + 0.55 * pulse + 0.65 * rim);
-		emit += bright_gold * sweep * keystone_glow * 0.85;
+		float rim = smoothstep(0.36, 0.50, edge_dist);
+		float sweep = smoothstep(0.84, 0.99, sin((lp.x + lp.y) * 5.0 - TIME * 3.6));
+		vec3 gold_col = vec3(1.0, 0.82, 0.18);
+		col = mix(col, gold_col, clamp(active_glow * (0.42 * rim * pulse + 0.14 * sweep), 0.0, 0.55));
+		emit += gold_col * active_glow * (0.38 * rim * pulse + 0.12 * sweep);
 	}
 
 	ALBEDO = col;
