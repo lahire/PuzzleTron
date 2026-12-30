@@ -56,8 +56,20 @@ var _ref_title_lbl: Label
 var _ref_count_lbl: Label
 var _ref_close_btn: Button
 var _ref_texture_rect: TextureRect
+var _ref_attr_lbl: Label
 var _ref_dragging: bool = false
 var _ref_drag_offset: Vector2 = Vector2.ZERO
+
+var _offline_modal: Control
+var _offline_time_lbl: Label
+var _offline_eff_lbl: Label
+var _offline_cap_lbl: Label
+var _offline_credits_lbl: Label
+var _reset_modal: Control
+var _menu_modal: Control
+var _credits_modal: Control
+var _menu_btn: Button
+var _credits_btn: Button
 
 const COUNTER_THROTTLE_SEC: float = 0.10
 
@@ -90,6 +102,10 @@ func _ready() -> void:
 	_build_achievement_toast_stack()
 	_build_portal_flash()
 	_build_reference_overlay()
+	_build_offline_progress_modal()
+	_build_economy_reset_modal()
+	_build_esc_menu_modal()
+	_build_credits_modal()
 
 	tutorial_overlay = TutorialOverlay.new()
 	tutorial_overlay.name = "TutorialOverlay"
@@ -208,11 +224,24 @@ func _on_vows_changed() -> void:
 	_refresh_counters()
 
 
-## Atajos globales del HUD: `ESC` cierra el visor de referencia si está abierto y `Space` alterna pausa / 1x.
+## Atajos globales del HUD: `ESC` cierra overlays/modales en orden de prioridad o abre el menú principal, y `Space` alterna pausa / 1x.
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_ESCAPE and is_reference_overlay_visible():
-			hide_reference_overlay()
+		if event.keycode == KEY_ESCAPE:
+			# Prioridad estricta de cierre: visor de referencia -> Créditos -> Menú Esc -> modales de arranque -> abrir Menú Esc.
+			if is_reference_overlay_visible():
+				hide_reference_overlay()
+			elif is_credits_modal_visible():
+				close_credits_modal()
+			elif is_menu_modal_visible():
+				close_esc_menu()
+			elif is_offline_modal_visible() or is_reset_modal_visible():
+				if _offline_modal != null:
+					_offline_modal.visible = false
+				if _reset_modal != null:
+					_reset_modal.visible = false
+			else:
+				open_esc_menu()
 			get_viewport().set_input_as_handled()
 			return
 		if event.keycode == KEY_SPACE:
@@ -292,6 +321,14 @@ func _build_top_credits_bar() -> void:
 	_gallery_btn = _make_pill("Gallery (0)", Color(0.16, 0.22, 0.26), 12)
 	_gallery_btn.pressed.connect(func(): request_open_gallery.emit())
 	hb.add_child(_gallery_btn)
+
+	_menu_btn = _make_pill("Menu (Esc)", Color(0.18, 0.20, 0.24), 12)
+	_menu_btn.pressed.connect(open_esc_menu)
+	hb.add_child(_menu_btn)
+
+	_credits_btn = _make_pill("Credits", Color(0.20, 0.18, 0.24), 12)
+	_credits_btn.pressed.connect(open_credits_modal)
+	hb.add_child(_credits_btn)
 
 
 ## Construye el dock inferior de dos filas: acciones de tablero y automatización arriba; selector de tier, controles y velocidad abajo.
@@ -739,14 +776,26 @@ func _build_reference_overlay() -> void:
 	_ref_texture_rect.mouse_filter = Control.MOUSE_FILTER_PASS
 	vb.add_child(_ref_texture_rect)
 
+	_ref_attr_lbl = Label.new()
+	_ref_attr_lbl.text = ""
+	_ref_attr_lbl.visible = false
+	_ref_attr_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_ref_attr_lbl.add_theme_font_size_override("font_size", 11)
+	_ref_attr_lbl.add_theme_color_override("font_color", Color(0.72, 0.78, 0.74, 0.92))
+	vb.add_child(_ref_attr_lbl)
 
-## Carga la textura, título y cantidad de piezas en el visor flotante, ajustando su tamaño al aspect ratio del cuadro.
-func set_reference_artwork(tex: Texture2D, title: String, piece_count: String) -> void:
+
+## Carga la textura, título, cantidad de piezas y atribución en el visor flotante, ajustando su tamaño al aspect ratio del cuadro.
+func set_reference_artwork(tex: Texture2D, title: String, count_text: String, attribution: String = "") -> void:
 	if _ref_texture_rect == null:
 		return
 	_ref_texture_rect.texture = tex
 	_ref_title_lbl.text = title if not title.is_empty() else "Reference Artwork"
-	_ref_count_lbl.text = "%s Piezas" % piece_count
+	_ref_count_lbl.text = "%s Piezas" % count_text
+	if _ref_attr_lbl != null:
+		var clean_attr: String = attribution.strip_edges()
+		_ref_attr_lbl.text = clean_attr
+		_ref_attr_lbl.visible = not clean_attr.is_empty()
 	if tex != null and tex.get_height() > 0:
 		var aspect: float = clampf(float(tex.get_width()) / float(tex.get_height()), 0.75, 1.90)
 		var max_w: float = 480.0
@@ -759,6 +808,358 @@ func set_reference_artwork(tex: Texture2D, title: String, piece_count: String) -
 		_ref_texture_rect.custom_minimum_size = Vector2(w, h)
 	# Resetea el tamaño del PanelContainer para que se encoja o estire exacto al nuevo TextureRect.
 	_ref_overlay.size = Vector2.ZERO
+
+
+## Construye la base compartida de un modal centrado con fondo oscuro bloqueante y marco de madera.
+func _create_wood_modal_shell(modal_name: String, min_width: float = 440.0, modal_z_index: int = 60) -> Dictionary:
+	var root := Control.new()
+	root.name = modal_name
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	root.visible = false
+	root.z_index = modal_z_index
+	# MOUSE_FILTER_STOP impide que clics sobre el fondo oscuro alcancen la mesa 3D mientras el modal está abierto.
+	root.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(root)
+
+	var backdrop := ColorRect.new()
+	backdrop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	backdrop.color = Color(0.015, 0.022, 0.028, 0.78)
+	backdrop.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(backdrop)
+
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(min_width, 0.0)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	panel.add_theme_stylebox_override("panel", UiTheme.make_panel_style("panel_wood_frame.png", 14.0, 16.0))
+	center.add_child(panel)
+
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 12)
+	panel.add_child(vb)
+
+	return {"root": root, "vbox": vb}
+
+
+## Construye el modal de bienvenida para acreditar ganancias acumuladas mientras el jugador estuvo desconectado.
+func _build_offline_progress_modal() -> void:
+	var shell: Dictionary = _create_wood_modal_shell("OfflineProgressModal", 440.0)
+	_offline_modal = shell["root"]
+	var vb: VBoxContainer = shell["vbox"]
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Welcome Back!"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 20)
+	title_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.38))
+	vb.add_child(title_lbl)
+
+	vb.add_child(UiTheme.make_wood_divider())
+
+	_offline_time_lbl = Label.new()
+	_offline_time_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offline_time_lbl.add_theme_font_size_override("font_size", 14)
+	_offline_time_lbl.add_theme_color_override("font_color", Color(0.88, 0.90, 0.86))
+	vb.add_child(_offline_time_lbl)
+
+	_offline_eff_lbl = Label.new()
+	_offline_eff_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offline_eff_lbl.add_theme_font_size_override("font_size", 13)
+	_offline_eff_lbl.add_theme_color_override("font_color", Color(0.72, 0.86, 0.82))
+	vb.add_child(_offline_eff_lbl)
+
+	_offline_cap_lbl = Label.new()
+	_offline_cap_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offline_cap_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_offline_cap_lbl.add_theme_font_size_override("font_size", 12)
+	_offline_cap_lbl.add_theme_color_override("font_color", Color(0.96, 0.78, 0.42))
+	vb.add_child(_offline_cap_lbl)
+
+	_offline_credits_lbl = Label.new()
+	_offline_credits_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_offline_credits_lbl.add_theme_font_size_override("font_size", 24)
+	_offline_credits_lbl.add_theme_color_override("font_color", Color(0.99, 0.88, 0.42))
+	_offline_credits_lbl.add_theme_color_override("font_outline_color", Color(0.02, 0.03, 0.04, 0.95))
+	_offline_credits_lbl.add_theme_constant_override("outline_size", 3)
+	vb.add_child(_offline_credits_lbl)
+
+	var btn_row := CenterContainer.new()
+	vb.add_child(btn_row)
+
+	var collect_btn := _make_pill("Collect & Resume", Color(0.18, 0.38, 0.30), 14)
+	_set_pill_color(collect_btn, Color(0.18, 0.38, 0.30), true)
+	collect_btn.custom_minimum_size = Vector2(200.0, 36.0)
+	collect_btn.pressed.connect(func():
+		if _offline_modal != null:
+			_offline_modal.visible = false
+	)
+	btn_row.add_child(collect_btn)
+
+
+## Construye el modal informativo de reseteo limpio para jugadores que migran desde saves legados v1/v2 a Economy 2.0 (v3).
+func _build_economy_reset_modal() -> void:
+	var shell: Dictionary = _create_wood_modal_shell("EconomyResetModal", 480.0)
+	_reset_modal = shell["root"]
+	var vb: VBoxContainer = shell["vbox"]
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Welcome to Economy 2.0!"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 20)
+	title_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.38))
+	vb.add_child(title_lbl)
+
+	vb.add_child(UiTheme.make_wood_divider())
+
+	var body_lbl := Label.new()
+	body_lbl.text = (
+		"Your previous save was from an older version, so your table has been given a clean-slate reset for Economy 2.0:\n\n"
+		+ "• Deeper Marathon Progression — rebalanced tier curves, upgrades, and long-term milestones.\n"
+		+ "• Offline Progress — earn passive Credits while you are away from the table.\n"
+		+ "• 650+ Public Domain Gallery — an expanded archive of masterworks ready to discover and collect."
+	)
+	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body_lbl.add_theme_font_size_override("font_size", 13)
+	body_lbl.add_theme_color_override("font_color", Color(0.88, 0.90, 0.86))
+	vb.add_child(body_lbl)
+
+	var btn_row := CenterContainer.new()
+	vb.add_child(btn_row)
+
+	var start_btn := _make_pill("Start Fresh", Color(0.20, 0.36, 0.42), 14)
+	_set_pill_color(start_btn, Color(0.20, 0.36, 0.42), true)
+	start_btn.custom_minimum_size = Vector2(180.0, 36.0)
+	start_btn.pressed.connect(func():
+		if _reset_modal != null:
+			_reset_modal.visible = false
+	)
+	btn_row.add_child(start_btn)
+
+
+## Formatea segundos a una duración compacta legible (`1d 3h`, `2h 14m`, `45m`, o `30s`).
+func _format_duration_short(total_seconds: int) -> String:
+	var sec: int = maxi(total_seconds, 0)
+	var days: int = sec / 86400
+	var hours: int = (sec % 86400) / 3600
+	var mins: int = (sec % 3600) / 60
+	if days > 0:
+		return "%dd %dh" % [days, hours] if hours > 0 else "%dd" % days
+	if hours > 0:
+		return "%dh %dm" % [hours, mins] if mins > 0 else "%dh" % hours
+	if mins > 0:
+		return "%dm" % mins
+	return "%ds" % sec
+
+
+## Rellena los datos del resumen offline y muestra el modal "Welcome Back".
+func show_offline_progress_modal(summary: Dictionary) -> void:
+	if _offline_modal == null:
+		return
+	var elapsed_sec: int = int(summary.get("elapsed_sec", 0))
+	var capped_sec: int = int(summary.get("capped_sec", elapsed_sec))
+	var eff: float = float(summary.get("efficiency", 0.25))
+	var raw_credits: Variant = summary.get("credits", BigNumber.zero())
+	var earned: BigNumber = raw_credits if raw_credits is BigNumber else BigNumber.zero()
+
+	_offline_time_lbl.text = "Time away: %s" % _format_duration_short(elapsed_sec)
+	_offline_eff_lbl.text = "Offline efficiency: %d%%" % roundi(eff * 100.0)
+	if capped_sec < elapsed_sec:
+		_offline_cap_lbl.text = "Storage cap reached (%s max counted)" % _format_duration_short(capped_sec)
+		_offline_cap_lbl.add_theme_color_override("font_color", Color(0.96, 0.76, 0.38))
+	else:
+		_offline_cap_lbl.text = "Full time counted (storage cap not reached)"
+		_offline_cap_lbl.add_theme_color_override("font_color", Color(0.64, 0.84, 0.76))
+	_offline_credits_lbl.text = "+%s Cr" % earned.format(1)
+	_offline_modal.visible = true
+
+
+## Muestra el modal único de bienvenida a Economy 2.0 tras reiniciar un guardado legado.
+func show_economy_reset_modal() -> void:
+	if _reset_modal != null:
+		_reset_modal.visible = true
+
+
+func is_offline_modal_visible() -> bool:
+	return _offline_modal != null and _offline_modal.visible
+
+
+func is_reset_modal_visible() -> bool:
+	return _reset_modal != null and _reset_modal.visible
+
+
+## Construye el menú principal accesible con `ESC` o desde la barra superior (`z_index = 62`).
+func _build_esc_menu_modal() -> void:
+	var shell: Dictionary = _create_wood_modal_shell("EscMenuModal", 380.0, 62)
+	_menu_modal = shell["root"]
+	var vb: VBoxContainer = shell["vbox"]
+
+	var title_lbl := Label.new()
+	title_lbl.text = "PuzzleTron Menu"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 20)
+	title_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.38))
+	vb.add_child(title_lbl)
+
+	vb.add_child(UiTheme.make_wood_divider())
+
+	_add_esc_menu_button(vb, "Resume", Color(0.18, 0.38, 0.30), true, close_esc_menu)
+	_add_esc_menu_button(vb, "Open Gallery", Color(0.16, 0.24, 0.30), false, func():
+		close_esc_menu()
+		request_open_gallery.emit()
+	)
+	_add_esc_menu_button(vb, "New Painting", Color(0.14, 0.22, 0.26), false, func():
+		close_esc_menu()
+		request_new_painting.emit()
+	)
+	_add_esc_menu_button(vb, "Shuffle Unsorted Pieces", Color(0.14, 0.24, 0.22), false, func():
+		close_esc_menu()
+		request_shuffle_unsorted.emit()
+	)
+	_add_esc_menu_button(vb, "Reset Camera View", Color(0.14, 0.19, 0.24), false, func():
+		close_esc_menu()
+		request_reset_camera.emit()
+	)
+	_add_esc_menu_button(vb, "Credits & Art Sources", Color(0.24, 0.20, 0.30), false, func():
+		close_esc_menu()
+		open_credits_modal()
+	)
+
+
+## Helper interno para construir cada botón del menú `ESC` con tamaño, estilo y señal uniformes.
+func _add_esc_menu_button(parent: VBoxContainer, label: String, color: Color, active: bool, callback: Callable) -> void:
+	var btn := _make_pill(label, color, 14)
+	_set_pill_color(btn, color, active)
+	btn.custom_minimum_size = Vector2(280.0, 36.0)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	btn.pressed.connect(callback)
+	parent.add_child(btn)
+
+
+## Construye el modal de Créditos, Fuentes de Arte y enlaces de apoyo a cultura libre y software abierto (`z_index = 64`).
+func _build_credits_modal() -> void:
+	var shell: Dictionary = _create_wood_modal_shell("CreditsModal", 560.0, 64)
+	_credits_modal = shell["root"]
+	var vb: VBoxContainer = shell["vbox"]
+
+	var title_lbl := Label.new()
+	title_lbl.text = "Credits & Art Sources"
+	title_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title_lbl.add_theme_font_size_override("font_size", 20)
+	title_lbl.add_theme_color_override("font_color", Color(0.99, 0.86, 0.38))
+	vb.add_child(title_lbl)
+
+	vb.add_child(UiTheme.make_wood_divider())
+
+	# ScrollContainer asegura que todo el contenido y los botones externos quepan bien en resoluciones bajas (720p).
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(520.0, 360.0)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	vb.add_child(scroll)
+
+	var body_vb := VBoxContainer.new()
+	body_vb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body_vb.add_theme_constant_override("separation", 10)
+	scroll.add_child(body_vb)
+
+	_add_credits_section(
+		body_vb,
+		"Public Domain Artwork Sources",
+		"All paintings are sourced from Wikimedia Commons (Public Domain & CC0), featuring museum collections including The Metropolitan Museum of Art, Art Institute of Chicago, Rijksmuseum, Musée du Louvre, and National Gallery London.\n\nIndividual artwork titles, artists, dates, licenses, and direct source links are shown in the Gallery and on the Box Reference overlay."
+	)
+
+	body_vb.add_child(UiTheme.make_wood_divider())
+
+	_add_credits_section(
+		body_vb,
+		"Support Free Culture & Open Source",
+		"If you enjoy exploring these historic works and solving puzzles in PuzzleTron, consider supporting or contributing to the open-knowledge and open-source communities that make them possible:"
+	)
+
+	var links_vb := VBoxContainer.new()
+	links_vb.add_theme_constant_override("separation", 6)
+	body_vb.add_child(links_vb)
+
+	var ext_links: Array[Dictionary] = [
+		{"label": "Support Wikimedia (Donate) ↗", "url": "https://donate.wikimedia.org/", "color": Color(0.16, 0.30, 0.38)},
+		{"label": "Contribute to Wikimedia Commons ↗", "url": "https://commons.wikimedia.org/wiki/Commons:Contributing", "color": Color(0.16, 0.30, 0.34)},
+		{"label": "Support Godot Engine ↗", "url": "https://fund.godotengine.org/", "color": Color(0.18, 0.28, 0.40)},
+	]
+	for link_def in ext_links:
+		var url: String = str(link_def["url"])
+		var lbtn := _make_pill(str(link_def["label"]), link_def["color"], 13)
+		lbtn.custom_minimum_size = Vector2(320.0, 32.0)
+		lbtn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		lbtn.tooltip_text = url
+		lbtn.pressed.connect(func():
+			if url.begins_with("https://"):
+				OS.shell_open(url)
+		)
+		links_vb.add_child(lbtn)
+
+	body_vb.add_child(UiTheme.make_wood_divider())
+
+	_add_credits_section(
+		body_vb,
+		"Tech & Inspiration",
+		"Built with Godot Engine 4 (MIT License).\nJigsaw Bézier curves inspired by Draradech's jigsaw generator.\nPuzzleTron is free software licensed under GNU GPL v3."
+	)
+
+	var close_row := CenterContainer.new()
+	vb.add_child(close_row)
+
+	var close_btn := _make_pill("Close", Color(0.28, 0.16, 0.16), 14)
+	_set_pill_color(close_btn, Color(0.28, 0.16, 0.16), true)
+	close_btn.custom_minimum_size = Vector2(160.0, 34.0)
+	close_btn.pressed.connect(close_credits_modal)
+	close_row.add_child(close_btn)
+
+
+## Helper interno para añadir una sección titulada dentro del modal de Créditos sin repetir estilos.
+func _add_credits_section(parent: VBoxContainer, heading: String, body: String) -> void:
+	var h_lbl := Label.new()
+	h_lbl.text = heading
+	h_lbl.add_theme_font_size_override("font_size", 15)
+	h_lbl.add_theme_color_override("font_color", Color(0.96, 0.84, 0.46))
+	parent.add_child(h_lbl)
+
+	var b_lbl := Label.new()
+	b_lbl.text = body
+	b_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b_lbl.add_theme_font_size_override("font_size", 12)
+	b_lbl.add_theme_color_override("font_color", Color(0.86, 0.90, 0.88))
+	parent.add_child(b_lbl)
+
+
+func open_esc_menu() -> void:
+	if _menu_modal != null:
+		_menu_modal.visible = true
+
+
+func close_esc_menu() -> void:
+	if _menu_modal != null:
+		_menu_modal.visible = false
+
+
+func is_menu_modal_visible() -> bool:
+	return _menu_modal != null and _menu_modal.visible
+
+
+func open_credits_modal() -> void:
+	if _credits_modal != null:
+		_credits_modal.visible = true
+
+
+func close_credits_modal() -> void:
+	if _credits_modal != null:
+		_credits_modal.visible = false
+
+
+func is_credits_modal_visible() -> bool:
+	return _credits_modal != null and _credits_modal.visible
 
 
 ## Muestra el visor de referencia (salvo bajo el voto `blind_canvas`) asegurando que quede dentro de la pantalla.

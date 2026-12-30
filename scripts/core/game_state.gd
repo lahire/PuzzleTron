@@ -85,6 +85,7 @@ const CPS_WINDOW_SECS: int = 5
 var _cps_buckets: Array[BigNumber] = []
 var _cps_bucket_times: PackedInt32Array = PackedInt32Array()
 var _sim_clock: float = 0.0
+var _bench_accum: float = 0.0
 
 # --- el Meta persiste entre resets ---
 var solved_paintings: Dictionary = {} # painting_id -> { "solve_count": int, "best_pieces": int }
@@ -122,12 +123,16 @@ const ACHIEVEMENT_ORDER := GameCatalog.ACHIEVEMENT_ORDER
 const ACHIEVEMENT_CREDIT_BONUS_PER: float = 0.03  # +3% Cr por cada logro desbloqueado
 const ACHIEVEMENT_SPEED_BONUS_PER: float = 0.015  # +1.5% velocidad por cada logro desbloqueado
 const HAND_MILESTONES: Array[int] = [25, 50, 100]
-const COLLECTION_MILESTONES: Array[int] = [10, 25, 50, 100, 153]
+const COLLECTION_MILESTONES: Array[int] = [10, 25, 50, 100, 153, 250, 400, 600]
 
 const FRENZY_DURATION_SEC: float = 20.0
 const FRENZY_CREDIT_MULT: float = 4.0
 const FRENZY_SPEED_MULT: float = 1.5
 const KEYSTONE_INSTANT_MULT: float = 10.0
+const OFFLINE_MIN_SECONDS: int = 60
+const OFFLINE_BASE_CAP_SECONDS: int = 8 * 3600
+const OFFLINE_CHRONO_BONUS_SECONDS: int = 4 * 3600
+const OFFLINE_VAULT_STEP_SECONDS: int = 4 * 3600
 
 
 func _ready() -> void:
@@ -142,6 +147,19 @@ func _process(delta: float) -> void:
 		frenzy_remaining = maxf(frenzy_remaining - delta * time_scale, 0.0)
 		if frenzy_remaining <= 0.0:
 			frenzy_changed.emit(0.0)
+
+	# Ingreso pasivo por segundo de la Mesa de Aprendiz (Acto I/II)
+	if time_scale > 0.0 and get_upgrade_level(GameCatalog.UpgradeId.APP_BENCH) > 0:
+		_bench_accum += delta * time_scale
+		if _bench_accum >= 1.0:
+			var whole_secs: float = floor(_bench_accum)
+			_bench_accum -= whole_secs
+			var bench_rate: BigNumber = get_bench_credits_per_sec()
+			if not bench_rate.is_zero():
+				var earned: BigNumber = bench_rate.mul_float(whole_secs).floor_bn()
+				if not earned.is_zero():
+					# Pasamos from_automation=false para evitar doble conteo en get_credits_per_sec()
+					add_credits(earned, false)
 
 	if active_research_id.is_empty():
 		return
@@ -188,6 +206,7 @@ func reset_state() -> void:
 	selected_vows.clear()
 	active_puzzle_vows.clear()
 	_reset_cps_buckets()
+	_bench_accum = 0.0
 
 	completed_research.clear()
 	active_research_id = ""
@@ -495,7 +514,7 @@ func get_table_dimensions() -> Vector2:
 func get_next_ascension_credit_threshold() -> BigNumber:
 	if reincarnation_count <= 0:
 		return BigNumber.zero()
-	var exp_req: int = 3 + 2 * reincarnation_count # 1e5, 1e7, 1e9, 1e11...
+	var exp_req: int = 7 + 2 * reincarnation_count # 1e9, 1e11, 1e13, 1e15...
 	return BigNumber.from_parts(1.0, exp_req)
 
 
@@ -507,6 +526,7 @@ func can_reincarnate() -> bool:
 	return get_pending_epiphany() > 0
 
 
+## Calcula las Estrellas de Prestigio pendientes calibradas para la curva Economy 2.0 (10-40 ★ por Ascenso).
 func get_pending_epiphany() -> int:
 	if not has_conquered_1000:
 		return 0
@@ -515,10 +535,11 @@ func get_pending_epiphany() -> int:
 	var log_cr: float = 0.0
 	if not lifetime_credits.is_zero():
 		log_cr = float(lifetime_credits.exponent) + log(maxf(absf(lifetime_credits.mantissa), 1.0)) / log(10.0)
-	var base_ep: float = maxf(4.0, pow(maxf(0.0, log_cr - 3.5), 1.75))
-	var gallery_mult: float = 1.0 + 0.15 * float(solved_paintings.size()) + 0.25 * float(get_masterpiece_seal_count())
+	var excess_log: float = maxf(0.0, log_cr - 6.0)
+	var base_ep: float = 5.0 + pow(excess_log, 1.15) * 1.4
+	var gallery_mult: float = 1.0 + 0.25 * log(1.0 + float(solved_paintings.size())) + 0.15 * float(get_masterpiece_seal_count())
 	var raw_total: int = int(floor(base_ep * gallery_mult))
-	return maxi(raw_total, 5)
+	return maxi(raw_total, 8)
 
 
 func get_skill_level(id: String) -> int:
@@ -591,6 +612,7 @@ func perform_reincarnation() -> int:
 	active_research_id = ""
 	active_research_elapsed = 0.0
 	_reset_cps_buckets()
+	_bench_accum = 0.0
 
 	for id in UPGRADE_DEFS.keys():
 		upgrade_levels[id] = 0
@@ -759,19 +781,21 @@ func get_next_hand_milestone() -> int:
 	return 0
 
 
-## Devuelve el multiplicador extra por hitos de colección en la Galería (10 / 25 / 50 / 100 / 153 cuadros).
+## Devuelve el multiplicador extra por hitos de colección en la Galería (10 / 25 / 50 / 100 / 153 / 250 / 400 / 600 cuadros).
 func get_gallery_collection_bonus_multiplier() -> float:
 	var solved: int = solved_paintings.size()
 	var reached: int = 0
 	for m in COLLECTION_MILESTONES:
 		if solved >= m:
 			reached += 1
-	return 1.0 + 0.25 * float(reached)
+	return 1.0 + 0.15 * float(reached)
 
 
 func get_gallery_credit_multiplier() -> float:
-	# Bonus credits por resolver cuadros + hitos de colección
+	# Bonus credits por resolver cuadros + hitos de colección (duplicable con Curaduría Fina)
 	var per_painting: float = 0.02 + 0.10 * float(get_skill_level(GameCatalog.SkillId.GALLERY_MASTERY))
+	if has_research(GameCatalog.ResearchId.GALLERY_CURATION):
+		per_painting *= 2.0
 	return (1.0 + per_painting * float(solved_paintings.size())) * get_gallery_collection_bonus_multiplier()
 
 
@@ -837,18 +861,34 @@ func check_achievements() -> void:
 		_unlock_achievement(GameCatalog.AchievementId.HALL_OWNER)
 	if unlocked_tier_max >= TIERS.size() - 1:
 		_unlock_achievement(GameCatalog.AchievementId.COSMIC_OPUS)
+	if unlocked_tier_max >= 6:
+		_unlock_achievement(GameCatalog.AchievementId.TIER_2500)
+	if reincarnation_count >= 10:
+		_unlock_achievement(GameCatalog.AchievementId.ASCEND_10)
+	if solved_paintings.size() >= 250:
+		_unlock_achievement(GameCatalog.AchievementId.PAINTINGS_250)
+	if solved_paintings.size() >= 500:
+		_unlock_achievement(GameCatalog.AchievementId.PAINTINGS_500)
 
 
 func get_piece_credit_value() -> BigNumber:
 	var tier: Dictionary = get_tier(active_tier_index)
 	var base_val: float = 5.0 * float(tier["reward_mult"])
-	var appraisal_mult: BigNumber = BigNumber.from_float(1.45).pow_int(get_upgrade_level(GameCatalog.UpgradeId.ART_APPRAISAL))
+	var appraisal_mult: BigNumber = BigNumber.from_float(1.25).pow_int(get_upgrade_level(GameCatalog.UpgradeId.ART_APPRAISAL))
 	var gallery_mult: float = get_gallery_credit_multiplier()
 	var prestige_mult: float = 1.0 + 0.50 * float(reincarnation_count)
 	var ach_mult: float = get_achievement_credit_multiplier()
 	var hand_ms_mult: float = get_hand_milestone_multiplier()
-	var frenzy_mult: float = FRENZY_CREDIT_MULT if is_frenzy_active() else 1.0
-	return BigNumber.from_float(base_val * gallery_mult * prestige_mult * ach_mult * hand_ms_mult * frenzy_mult).mul(appraisal_mult).floor_bn()
+	var frenzy_mult: float = 1.0
+	if is_frenzy_active():
+		frenzy_mult = FRENZY_CREDIT_MULT + 0.5 * float(get_upgrade_level(GameCatalog.UpgradeId.CURATOR_LOUPE))
+	var synergy_mult: float = 1.0
+	if has_research(GameCatalog.ResearchId.HYPER_SYNERGY):
+		var hall_tables: int = mini(get_upgrade_level(GameCatalog.UpgradeId.HALL_TABLE), 100)
+		synergy_mult = 1.0 + 0.12 * float(hall_tables)
+	var momentum_lvl: int = get_skill_level(GameCatalog.SkillId.ASCENDED_MOMENTUM)
+	var momentum_mult: float = pow(2.0, float(momentum_lvl)) if (momentum_lvl > 0 and active_tier_index <= 3) else 1.0
+	return BigNumber.from_float(base_val * gallery_mult * prestige_mult * ach_mult * hand_ms_mult * frenzy_mult * synergy_mult * momentum_mult).mul(appraisal_mult).floor_bn()
 
 
 func get_completion_bonus() -> BigNumber:
@@ -858,7 +898,8 @@ func get_completion_bonus() -> BigNumber:
 	if int(tier["mode"]) == PuzzleMode.SWARM_MACRO:
 		count_approx *= 4.0
 	var vow_mult: float = get_active_vow_credit_multiplier()
-	return piece_val.mul_float(count_approx * 0.5 * vow_mult).floor_bn()
+	var loupe_mult: float = 1.0 + 0.15 * float(get_upgrade_level(GameCatalog.UpgradeId.CURATOR_LOUPE))
+	return piece_val.mul_float(count_approx * 0.5 * vow_mult * loupe_mult).floor_bn()
 
 
 ## Accuracy de la mano fantasma
@@ -879,9 +920,14 @@ func get_cursor_plate_accuracy_bonus() -> float:
 
 
 func get_agent_speed_multiplier() -> float:
-	var spd: float = pow(1.22, float(get_upgrade_level(GameCatalog.UpgradeId.CURSOR_AGILITY)))
+	var agility_lvl: int = get_upgrade_level(GameCatalog.UpgradeId.CURSOR_AGILITY)
+	# Escalado suave: 1.14^lvl hasta Nv. 15 y crecimiento lineal controlado arriba de 15.
+	var spd: float = pow(1.14, float(mini(agility_lvl, 15))) * (1.0 + 0.05 * float(maxi(agility_lvl - 15, 0)))
 	if has_research(GameCatalog.ResearchId.OVERCLOCKED_BLINK):
 		spd *= 1.5
+	var momentum_lvl: int = get_skill_level(GameCatalog.SkillId.ASCENDED_MOMENTUM)
+	if momentum_lvl > 0:
+		spd *= (1.0 + 0.20 * float(momentum_lvl))
 	# Las manos compradas por encima del tope visual de 24 siguen escalando velocidad real sin destruir el FPS.
 	var extra_hands: int = maxi(get_upgrade_level(GameCatalog.UpgradeId.AUTO_CURSOR) - 24, 0)
 	if extra_hands > 0:
@@ -917,7 +963,7 @@ func get_island_merge_bonus_rate() -> float:
 
 
 func is_teleport_mode_active() -> bool:
-	return get_upgrade_level(GameCatalog.UpgradeId.CURSOR_AGILITY) >= 4
+	return get_upgrade_level(GameCatalog.UpgradeId.CURSOR_AGILITY) >= 6
 
 
 func get_visible_hall_table_count() -> int:
@@ -933,12 +979,26 @@ func get_virtual_hall_table_count() -> BigNumber:
 	var owned: int = get_upgrade_level(GameCatalog.UpgradeId.HALL_TABLE)
 	if owned <= 0:
 		return BigNumber.zero()
-	var stack_mult: BigNumber = BigNumber.from_float(10.0).pow_int(get_upgrade_level(GameCatalog.UpgradeId.GRAND_CHAPTERS))
+	var stack_mult: BigNumber = BigNumber.from_float(3.0).pow_int(get_upgrade_level(GameCatalog.UpgradeId.GRAND_CHAPTERS))
 	return BigNumber.from_float(float(owned)).mul(stack_mult)
 
 
 func get_virtual_void_table_count() -> BigNumber:
 	return get_virtual_hall_table_count()
+
+
+## Devuelve los créditos pasivos por segundo de la Mesa de Aprendiz (Acto I/II).
+func get_bench_credits_per_sec() -> BigNumber:
+	var bench_lvl: int = get_upgrade_level(GameCatalog.UpgradeId.APP_BENCH)
+	if bench_lvl <= 0:
+		return BigNumber.zero()
+	var tier_factor: float = 1.0 + 0.25 * float(active_tier_index)
+	var base_rate: float = 18.0 * float(bench_lvl) * tier_factor
+	var appraisal_mult: BigNumber = BigNumber.from_float(1.25).pow_int(get_upgrade_level(GameCatalog.UpgradeId.ART_APPRAISAL))
+	var gallery_mult: float = get_gallery_credit_multiplier()
+	var prestige_mult: float = 1.0 + 0.50 * float(reincarnation_count)
+	var ach_mult: float = get_achievement_credit_multiplier()
+	return BigNumber.from_float(base_rate * gallery_mult * prestige_mult * ach_mult).mul(appraisal_mult)
 
 
 ## Dame la plata
@@ -948,10 +1008,58 @@ func get_hall_credits_per_sec() -> BigNumber:
 		return BigNumber.zero()
 	var gallery_factor: float = float(maxi(solved_paintings.size(), 1))
 	var base_cr_per_table: float = 12.0 * (1.0 + 0.15 * gallery_factor) * (1.0 + 0.50 * float(reincarnation_count))
-	var appraisal_mult: BigNumber = BigNumber.from_float(1.45).pow_int(get_upgrade_level(GameCatalog.UpgradeId.ART_APPRAISAL))
-	var cond_mult: BigNumber = BigNumber.from_float(2.2).pow_int(get_upgrade_level(GameCatalog.UpgradeId.GUILD_PATRONAGE))
+	var appraisal_mult: BigNumber = BigNumber.from_float(1.25).pow_int(get_upgrade_level(GameCatalog.UpgradeId.ART_APPRAISAL))
+	var cond_mult: BigNumber = BigNumber.from_float(1.65).pow_int(get_upgrade_level(GameCatalog.UpgradeId.GUILD_PATRONAGE))
 	var bp_mult: BigNumber = BigNumber.from_float(2.5).pow_int(get_skill_level(GameCatalog.SkillId.HALL_ARCHITECTURE))
 	return v_tables.mul_float(base_cr_per_table).mul(appraisal_mult).mul(cond_mult).mul(bp_mult)
+
+
+## Devuelve la suma de todo el ingreso pasivo por segundo (Mesa de Aprendiz + Puzzle Hall).
+func get_total_passive_credits_per_sec() -> BigNumber:
+	return get_bench_credits_per_sec().add(get_hall_credits_per_sec())
+
+
+## Devuelve el tope máximo de segundos offline acumulados (8h base + Archivo Nocturno + Bóveda del Sueño).
+func get_max_offline_seconds() -> int:
+	var cap_sec: int = OFFLINE_BASE_CAP_SECONDS
+	if has_research(GameCatalog.ResearchId.CHRONO_ARCHIVE):
+		cap_sec += OFFLINE_CHRONO_BONUS_SECONDS
+	cap_sec += OFFLINE_VAULT_STEP_SECONDS * get_skill_level(GameCatalog.SkillId.OFFLINE_VAULT)
+	return cap_sec
+
+
+## Devuelve la eficiencia del ingreso offline respecto al ingreso pasivo en vivo (25% base hasta 100%).
+func get_offline_efficiency() -> float:
+	var night_lvl: int = get_upgrade_level(GameCatalog.UpgradeId.NIGHT_SHIFT)
+	var vault_lvl: int = get_skill_level(GameCatalog.SkillId.OFFLINE_VAULT)
+	return clampf(0.25 + 0.08 * float(night_lvl) + 0.05 * float(vault_lvl), 0.25, 1.0)
+
+
+## Calcula el resumen de ganancias offline sin mutar el estado (requiere >= 60s y Cr/s pasivo > 0).
+func calculate_offline_earnings(elapsed_sec: int) -> Dictionary:
+	var clamped_elapsed: int = maxi(elapsed_sec, 0)
+	var capped_sec: int = mini(clamped_elapsed, get_max_offline_seconds())
+	var eff: float = get_offline_efficiency()
+	var passive_cps: BigNumber = get_total_passive_credits_per_sec()
+	var earned: BigNumber = BigNumber.zero()
+	if clamped_elapsed >= OFFLINE_MIN_SECONDS and not passive_cps.is_zero():
+		earned = passive_cps.mul_float(float(capped_sec) * eff).floor_bn()
+	return {
+		"elapsed_sec": clamped_elapsed,
+		"capped_sec": capped_sec,
+		"credits": earned,
+		"efficiency": eff,
+	}
+
+
+## Aplica las ganancias offline al balance y desbloquea el logro correspondiente si se acreditaron fondos.
+func apply_offline_earnings(elapsed_sec: int) -> Dictionary:
+	var summary: Dictionary = calculate_offline_earnings(elapsed_sec)
+	var earned: BigNumber = summary["credits"]
+	if not earned.is_zero():
+		add_credits(earned, false)
+		_unlock_achievement(GameCatalog.AchievementId.OFFLINE_RETURN)
+	return summary
 
 
 func _reset_cps_buckets() -> void:
@@ -963,7 +1071,7 @@ func _reset_cps_buckets() -> void:
 
 
 ## Devuelve el promedio móvil de créditos por segundo de los últimos segundos
-## sumado al ingreso pasivo de las mesas del Atelier escalado por `time_scale`.
+## sumado al ingreso pasivo total (Mesa de Aprendiz + Atelier) escalado por `time_scale`.
 func get_credits_per_sec() -> BigNumber:
 	if _cps_buckets.size() < CPS_WINDOW_SECS:
 		_reset_cps_buckets()
@@ -975,8 +1083,8 @@ func get_credits_per_sec() -> BigNumber:
 		if bucket_sec >= 0 and age >= 0 and age < CPS_WINDOW_SECS:
 			auto_sum = auto_sum.add(_cps_buckets[i])
 	var auto_rate: BigNumber = auto_sum.div_float(float(CPS_WINDOW_SECS))
-	var hall_rate: BigNumber = get_hall_credits_per_sec().mul_float(maxf(time_scale, 0.0))
-	return auto_rate.add(hall_rate)
+	var passive_rate: BigNumber = get_total_passive_credits_per_sec().mul_float(maxf(time_scale, 0.0))
+	return auto_rate.add(passive_rate)
 
 
 # --- Mutators ---
@@ -1061,9 +1169,15 @@ func is_frenzy_active() -> bool:
 	return frenzy_remaining > 0.0
 
 
-## Activa o extiende el Frenesí Dorado por `duration` segundos y notifica a la UI.
-func trigger_golden_frenzy(duration: float = FRENZY_DURATION_SEC) -> void:
-	frenzy_remaining = maxf(frenzy_remaining, duration)
+## Devuelve la duración vigente del Frenesí Dorado según la investigación Ritmo Dorado.
+func get_frenzy_duration_sec() -> float:
+	return 30.0 if has_research(GameCatalog.ResearchId.FRENZY_MASTERY) else FRENZY_DURATION_SEC
+
+
+## Activa o extiende el Frenesí Dorado (20s base o 30s con Ritmo Dorado) y notifica a la UI.
+func trigger_golden_frenzy(duration: float = -1.0) -> void:
+	var eff_dur: float = get_frenzy_duration_sec() if duration < 0.0 else duration
+	frenzy_remaining = maxf(frenzy_remaining, eff_dur)
 	frenzy_changed.emit(frenzy_remaining)
 
 

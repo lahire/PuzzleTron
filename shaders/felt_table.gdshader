@@ -27,8 +27,9 @@ void fragment() {
 	// Subtle inlaid Cultist-style outer border frame on the table
 	vec2 edge_dist = min(uv, 1.0 - uv);
 	float min_edge = min(edge_dist.x, edge_dist.y);
-	float outer_trim = smoothstep(0.022, 0.020, min_edge) * smoothstep(0.015, 0.017, min_edge);
-	float inner_trim = smoothstep(0.032, 0.030, min_edge) * smoothstep(0.027, 0.029, min_edge);
+	// GLSL ES 3.0 / WebGL2 requires edge0 < edge1 in smoothstep().
+	float outer_trim = (1.0 - smoothstep(0.020, 0.022, min_edge)) * smoothstep(0.015, 0.017, min_edge);
+	float inner_trim = (1.0 - smoothstep(0.030, 0.032, min_edge)) * smoothstep(0.027, 0.029, min_edge);
 	col = mix(col, trim_color, (outer_trim * 0.55 + inner_trim * 0.25));
 
 	// Dark mahogany rim outside border

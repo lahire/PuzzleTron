@@ -779,7 +779,7 @@ func _check_bag_completed(keeper: PuzzleCluster, by_player: bool) -> void:
 	var hybrid_active: bool = GameState.is_hybrid_human_gate_active()
 	if hybrid_active:
 		for p in keeper.pieces:
-			p.set_golden_glow(0.85)
+			p.set_golden_glow(0.55)
 
 	if not by_player and hybrid_active:
 		var zone_pos: Vector3 = get_bag_zone_pos(bid)
@@ -815,7 +815,7 @@ func _refresh_hybrid_glows() -> void:
 		for cl in clusters:
 			if is_cluster_bag_completed(cl):
 				for p in cl.pieces:
-					p.set_golden_glow(0.85)
+					p.set_golden_glow(0.55)
 		if _completed_bags.size() >= _bag_target_counts.size() and not _announced_human_ready:
 			_announced_human_ready = true
 			human_milestone_ready.emit("YOUR TURN — Rotate (R) & join the %d glowing sections for 10× Cr + 4× Frenzy!" % _bag_target_counts.size())

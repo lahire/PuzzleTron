@@ -29,7 +29,10 @@ func _init() -> void:
 	_gen_icon_target("icon_cursor_precision.png", Color(0.46, 0.76, 0.98))
 	_gen_icon_bolt("icon_cursor_agility.png", Color(0.98, 0.62, 0.34))
 	_gen_icon_coin("icon_art_appraisal.png", Color(0.98, 0.84, 0.34))
+	_gen_icon_bench("icon_app_bench.png", Color(0.56, 0.84, 0.46))
+	_gen_icon_loupe("icon_curator_loupe.png", Color(0.98, 0.72, 0.28))
 	_gen_icon_table("icon_hall_table.png", Color(0.84, 0.66, 0.38))
+	_gen_icon_night("icon_night_shift.png", Color(0.46, 0.56, 0.94))
 	_gen_icon_crown("icon_guild_patronage.png", Color(0.46, 0.88, 0.90))
 	_gen_icon_arches("icon_grand_chapters.png", Color(0.90, 0.60, 0.98))
 	_gen_icon_trophy("icon_trophy.png", Color(0.98, 0.84, 0.34))
@@ -357,4 +360,40 @@ func _gen_icon_portal(filename: String, accent: Color) -> void:
 	_fill_circle(img, 32, 32, 15.0, accent.darkened(0.42))
 	_fill_circle(img, 32, 32, 9.5, accent.lightened(0.24))
 	_fill_circle(img, 32, 32, 4.0, Color(1.0, 0.96, 1.0))
+	_save(img, filename)
+
+
+## Ícono 64x64 de Mesa de Aprendiz: banco de trabajo de madera con tapete verde y pieza de práctica.
+func _gen_icon_bench(filename: String, accent: Color) -> void:
+	var img := _new_icon(accent)
+	_fill_rect(img, 10, 26, 54, 34, Color(0.56, 0.38, 0.20))
+	_fill_rect(img, 14, 22, 50, 28, accent)
+	_fill_rect(img, 14, 34, 20, 52, Color(0.42, 0.28, 0.14))
+	_fill_rect(img, 44, 34, 50, 52, Color(0.42, 0.28, 0.14))
+	_fill_rect(img, 24, 15, 40, 22, Color(0.94, 0.86, 0.56))
+	_fill_circle(img, 32, 15, 3.0, Color(0.98, 0.92, 0.66))
+	_save(img, filename)
+
+
+## Ícono 64x64 de Lupa de Curador: lente dorado con brillo vítreo y mango diagonal.
+func _gen_icon_loupe(filename: String, accent: Color) -> void:
+	var img := _new_icon(accent)
+	for i in range(16):
+		var px: int = 36 + i
+		var py: int = 36 + i
+		_fill_circle(img, float(px), float(py), 3.6, Color(0.52, 0.34, 0.16))
+	_fill_circle(img, 27, 27, 15.0, accent)
+	_fill_circle(img, 27, 27, 11.0, Color(0.18, 0.32, 0.42))
+	_fill_circle(img, 23, 23, 4.0, Color(0.74, 0.92, 0.98))
+	_save(img, filename)
+
+
+## Ícono 64x64 de Turno Nocturno: luna creciente y estrellas sobre el taller nocturno.
+func _gen_icon_night(filename: String, accent: Color) -> void:
+	var img := _new_icon(accent)
+	_fill_circle(img, 30, 32, 16.0, Color(0.96, 0.88, 0.54))
+	_fill_circle(img, 37, 28, 13.0, Color(0.09, 0.11, 0.16))
+	_fill_circle(img, 46, 18, 2.5, Color(0.98, 0.96, 0.84))
+	_fill_circle(img, 18, 18, 2.0, accent.lightened(0.35))
+	_fill_circle(img, 48, 42, 2.2, accent.lightened(0.35))
 	_save(img, filename)
